@@ -104,11 +104,21 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// 일상 로그의 stat_effect 적용 (예: 'coffee+10' -> 원두 +10%)
+// 로그 컨테이너 맨 아래로 확실히 이동시키는 함수 (선택지 생성 직후 레이아웃 재계산 반영)
+function scrollLogToBottom() {
+  const container = document.getElementById('log-container');
+  if (!container) return;
+  container.scrollTop = container.scrollHeight;
+  requestAnimationFrame(() => {
+    container.scrollTop = container.scrollHeight;
+  });
+}
+
+// 일상 로그의 stat_effect 적용 및 뱃지 객체 반환
 function applyStatEffect(effectStr) {
-  if (!effectStr || effectStr === 'none') return '';
+  if (!effectStr || effectStr === 'none') return null;
   const match = effectStr.match(/^(coffee|tea|book|mood)\+(\d+)$/);
-  if (!match) return '';
+  if (!match) return null;
 
   const key = match[1];
   const amount = parseInt(match[2], 10);
@@ -120,7 +130,10 @@ function applyStatEffect(effectStr) {
     book: '📚 책',
     mood: '✨ 분위기'
   };
-  return ` (${labelMap[key]} +${amount}%)`;
+  return {
+    type: 'gain',
+    text: `${labelMap[key]} +${amount}%`
+  };
 }
 
 // 초기 데이터 선(先)로딩
@@ -186,7 +199,6 @@ document.getElementById('start-game-btn').addEventListener('click', () => {
   state.rawName = inputVal || '신희수';
   state.ownerTitle = `${state.rawName} 사장님`;
 
-  // 초기 게이지 설정 (원두/찻잎/책 20%, 분위기 50~100% 랜덤)
   state.coffee = 20;
   state.tea = 20;
   state.book = 20;
@@ -202,7 +214,6 @@ document.getElementById('start-game-btn').addEventListener('click', () => {
   state.notes = [];
   state.selectedLogId = null;
 
-  // UI 초기화
   document.getElementById('cafe-title').textContent = `${state.ownerTitle}의 북카페`;
   document.getElementById('cafe-subtitle').textContent = `${state.town}의 ${state.cafeType} 북카페`;
   document.getElementById('info-owner').textContent = state.ownerPersonality;
@@ -237,7 +248,7 @@ function updateTopBar() {
   document.getElementById('info-guest-count').textContent = `${totalGuests}명`;
 }
 
-// 로그 추가 함수
+// 로그 추가 함수 (options.badges: [{ type: 'gain'|'loss', text: '☕ 원두 +10%' }])
 function addLog(text, options = {}) {
   const container = document.getElementById('log-container');
   const div = document.createElement('div');
@@ -246,7 +257,7 @@ function addLog(text, options = {}) {
     div.className = 'log-item day-divider';
     div.textContent = text;
     container.appendChild(div);
-    container.scrollTop = container.scrollHeight;
+    scrollLogToBottom();
     return;
   }
 
@@ -263,12 +274,31 @@ function addLog(text, options = {}) {
 
   div.className = classNames;
   div.dataset.logId = logObj.id;
-  div.textContent = text;
+
+  const textEl = document.createElement('div');
+  textEl.className = 'log-text';
+  textEl.textContent = text;
+  div.appendChild(textEl);
+
+  // 자원 변동 뱃지 블럭 렌더링
+  if (options.badges && options.badges.length > 0) {
+    const badgeRow = document.createElement('div');
+    badgeRow.className = 'log-badges';
+
+    options.badges.forEach(b => {
+      const badge = document.createElement('span');
+      badge.className = `stat-badge ${b.type}`;
+      badge.textContent = b.text;
+      badgeRow.appendChild(badge);
+    });
+
+    div.appendChild(badgeRow);
+  }
 
   div.addEventListener('click', () => selectLogForScrap(logObj, div));
 
   container.appendChild(div);
-  container.scrollTop = container.scrollHeight;
+  scrollLogToBottom();
 }
 
 function selectLogForScrap(logObj, element) {
@@ -279,6 +309,7 @@ function selectLogForScrap(logObj, element) {
   const scrapBar = document.getElementById('scrap-bar');
   document.getElementById('scrap-preview-text').textContent = `"${logObj.text}"`;
   scrapBar.classList.remove('hidden');
+  scrollLogToBottom();
 }
 
 document.getElementById('add-note-btn').addEventListener('click', () => {
@@ -346,7 +377,7 @@ function renderNotes() {
   });
 }
 
-// 중복 없는 랜덤 일상 로그 추출 (자원 보너스 정보 포함)
+// 중복 없는 랜덤 일상 로그 추출
 function getUniqueDailyLogs(count) {
   const pool = gameData.dailyLogs;
   if (state.usedDailyIndices.size >= pool.length) {
@@ -387,7 +418,10 @@ async function startDay(isFirstDay = false) {
       state.book = clamp(state.book + 30);
       const arrivePool = gameData.morningLogs.filter(m => m.action_type === 'book_arrive');
       const arriveMsg = arrivePool.length ? randItem(arrivePool).flavor_text : '책이 무사히 도착했어요.';
-      addLog(`📦 ${arriveMsg} ${state.ownerTitle}이 새 책들을 서가에 꽂았습니다. (📚 책 +30%)`);
+      addLog(`📦 ${arriveMsg} ${state.ownerTitle}이 새 책들을 서가에 꽂았습니다.`, {
+        isBonus: true,
+        badges: [{ type: 'gain', text: '📚 책 +30%' }]
+      });
       updateTopBar();
     } else {
       addLog(`${state.weather.icon} ${state.day}일차 아침이 밝았습니다. ${state.ownerTitle}이 북카페의 문을 열었습니다.`);
@@ -425,9 +459,11 @@ function renderMorningChoices() {
     btn.addEventListener('click', c.action);
     area.appendChild(btn);
   });
+
+  scrollLogToBottom();
 }
 
-// 아침 준비 처리 -> 오전 일상 로그 2개 (천천히 출력) -> 손님 등장 (Phase 2)
+// 아침 준비 처리 -> 오전 일상 로그 2개 -> 손님 등장 (Phase 2)
 async function handleMorningAction(type) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -435,12 +471,16 @@ async function handleMorningAction(type) {
     state.coffee = clamp(state.coffee + 30);
     const pool = gameData.morningLogs.filter(m => m.action_type === 'coffee');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
-    addLog(`${state.ownerTitle}이 원두를 갈았습니다. ${flavor}`);
+    addLog(`${state.ownerTitle}이 원두를 갈았습니다. ${flavor}`, {
+      badges: [{ type: 'gain', text: '☕ 원두 +30%' }]
+    });
   } else if (type === 'tea') {
     state.tea = clamp(state.tea + 30);
     const pool = gameData.morningLogs.filter(m => m.action_type === 'tea');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
-    addLog(`${state.ownerTitle}이 오늘의 찻잎을 준비했습니다. ${flavor}`);
+    addLog(`${state.ownerTitle}이 오늘의 찻잎을 준비했습니다. ${flavor}`, {
+      badges: [{ type: 'gain', text: '🍵 찻잎 +30%' }]
+    });
   } else if (type === 'book') {
     state.bookArrivingTomorrow = true;
     addLog(`${state.ownerTitle}이 손님들에게 권할 새 책들을 온라인 서점에 주문했습니다. 내일 아침에 도착할 거예요.`);
@@ -448,7 +488,9 @@ async function handleMorningAction(type) {
     state.mood = clamp(state.mood + 25);
     const pool = gameData.morningLogs.filter(m => m.action_type === 'clean');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
-    addLog(`${state.ownerTitle}이 북카페 구석구석을 정돈했습니다. ${flavor}`);
+    addLog(`${state.ownerTitle}이 북카페 구석구석을 정돈했습니다. ${flavor}`, {
+      badges: [{ type: 'gain', text: '✨ 분위기 +25%' }]
+    });
   }
 
   updateTopBar();
@@ -457,9 +499,12 @@ async function handleMorningAction(type) {
   const morningDailies = getUniqueDailyLogs(2);
   for (const item of morningDailies) {
     await sleep(1100);
-    const bonusTag = applyStatEffect(item.statEffect);
-    if (bonusTag) updateTopBar();
-    addLog(`${item.text}${bonusTag}`, { isBonus: Boolean(bonusTag) });
+    const bonusBadge = applyStatEffect(item.statEffect);
+    if (bonusBadge) updateTopBar();
+    addLog(item.text, {
+      isBonus: Boolean(bonusBadge),
+      badges: bonusBadge ? [bonusBadge] : []
+    });
   }
 
   await sleep(1200);
@@ -525,25 +570,32 @@ function renderGuestChoices(guest) {
     btn.addEventListener('click', opt.action);
     area.appendChild(btn);
   });
+
+  scrollLogToBottom();
 }
 
-// 손님 응대 처리 -> 오후 일상 로그 2~3개 (천천히 출력) -> 하루 마감 (Phase 3)
+// 손님 응대 처리 -> 오후 일상 로그 2~3개 -> 하루 마감 (Phase 3)
 async function handleGuestResponse(guest, choice) {
   document.getElementById('action-area').innerHTML = '';
 
   let resText = '';
+  const badges = [];
+
   if (choice === 'coffee') {
     state.coffee = clamp(state.coffee - 10);
     state.stats.coffee++;
     resText = guest.coffee_res;
+    badges.push({ type: 'loss', text: '☕ 원두 -10%' });
   } else if (choice === 'tea') {
     state.tea = clamp(state.tea - 10);
     state.stats.tea++;
     resText = guest.tea_res;
+    badges.push({ type: 'loss', text: '🍵 찻잎 -10%' });
   } else if (choice === 'book') {
     state.book = clamp(state.book - 10);
     state.stats.book++;
     resText = guest.book_res;
+    badges.push({ type: 'loss', text: '📚 책 -10%' });
   } else if (choice === 'talk') {
     state.stats.talk++;
     resText = guest.talk_res;
@@ -552,7 +604,7 @@ async function handleGuestResponse(guest, choice) {
     resText = guest.pass_res;
   }
 
-  addLog(formatText(resText));
+  addLog(formatText(resText), { badges });
   updateTopBar();
 
   // 오후 일상 로그 2~3개 천천히 출력
@@ -560,16 +612,19 @@ async function handleGuestResponse(guest, choice) {
   const afternoonDailies = getUniqueDailyLogs(afternoonCount);
   for (const item of afternoonDailies) {
     await sleep(1100);
-    const bonusTag = applyStatEffect(item.statEffect);
-    if (bonusTag) updateTopBar();
-    addLog(`${item.text}${bonusTag}`, { isBonus: Boolean(bonusTag) });
+    const bonusBadge = applyStatEffect(item.statEffect);
+    if (bonusBadge) updateTopBar();
+    addLog(item.text, {
+      isBonus: Boolean(bonusBadge),
+      badges: bonusBadge ? [bonusBadge] : []
+    });
   }
 
   await sleep(1250);
   endOfDayProcess();
 }
 
-// 하루 마감 처리 (실제 소비된 자원 수치를 정확하게 계산해 로그에 출력)
+// 하루 마감 처리 (원두/찻잎/책 0~7% 랜덤 소진, 분위기 5~10% 감소 + 하단 뱃지 출력)
 function endOfDayProcess() {
   state.stats.moodSum += state.mood;
 
@@ -578,9 +633,9 @@ function endOfDayProcess() {
   const prevBook = state.book;
   const prevMood = state.mood;
 
-  const coffeeDrop = randInt(0, 15);
-  const teaDrop = randInt(0, 15);
-  const bookDrop = randInt(0, 15);
+  const coffeeDrop = randInt(0, 7);
+  const teaDrop = randInt(0, 7);
+  const bookDrop = randInt(0, 7);
   const moodDrop = randInt(5, 10);
 
   state.coffee = clamp(state.coffee - coffeeDrop);
@@ -588,7 +643,6 @@ function endOfDayProcess() {
   state.book = clamp(state.book - bookDrop);
   state.mood = clamp(state.mood - moodDrop);
 
-  // 0% 밑으로 내려가지 않으므로 실제 줄어든 양 계산
   const usedCoffee = prevCoffee - state.coffee;
   const usedTea = prevTea - state.tea;
   const usedBook = prevBook - state.book;
@@ -601,8 +655,14 @@ function endOfDayProcess() {
     ? formatText(randItem(closePool).close_text)
     : `${state.ownerTitle}이 오늘 하루를 마무리했습니다.`;
 
-  const summaryTag = `(원두 -${usedCoffee}%, 찻잎 -${usedTea}%, 책 -${usedBook}%, 분위기 -${usedMood}%)`;
-  addLog(`🌙 ${closeMsg} ${summaryTag}`);
+  const lossBadges = [
+    { type: 'loss', text: `☕ 원두 -${usedCoffee}%` },
+    { type: 'loss', text: `🍵 찻잎 -${usedTea}%` },
+    { type: 'loss', text: `📚 책 -${usedBook}%` },
+    { type: 'loss', text: `✨ 분위기 -${usedMood}%` }
+  ];
+
+  addLog(`🌙 ${closeMsg}`, { badges: lossBadges });
 
   const area = document.getElementById('action-area');
   area.innerHTML = '';
@@ -611,6 +671,8 @@ function endOfDayProcess() {
   finishBtn.textContent = '🌙 오늘 하루를 마무리하기';
   finishBtn.addEventListener('click', onFinishDayClick);
   area.appendChild(finishBtn);
+
+  scrollLogToBottom();
 }
 
 // 마무리 버튼 클릭 분기 (일반 다음 날 / 20일차 결산 / 30일차 최종 엔딩)
@@ -646,6 +708,8 @@ function startTwentyDayReview() {
     btn.addEventListener('click', () => handleTwentyDayFeeling(f.label, f.text));
     area.appendChild(btn);
   });
+
+  scrollLogToBottom();
 }
 
 async function handleTwentyDayFeeling(label, logPhrase) {
@@ -707,6 +771,7 @@ async function handleTwentyDayFeeling(label, logPhrase) {
 
   area.appendChild(yesBtn);
   area.appendChild(noBtn);
+  scrollLogToBottom();
 }
 
 // 최종 엔딩 책 출간 연출
