@@ -136,8 +136,26 @@ function applyStatEffect(effectStr) {
   };
 }
 
+// 초기 로딩 랜덤 문구 10개
+const OPENING_LOADING_MESSAGES = [
+  '찻잎과 책장을 준비하는 중입니다...',
+  '갓 볶은 원두의 고소한 향을 채우는 중입니다...',
+  '오늘의 추천 도서를 서가에 꽂아두는 중입니다...',
+  '창가 테이블 위로 따뜻한 햇살을 들이는 중입니다...',
+  '찻잔을 따스하게 데우며 첫 손님을 기다리는 중입니다...',
+  '책방 문 앞의 작은 입간판을 닦아내는 중입니다...',
+  '잔잔한 배경 음악을 고르며 오픈을 준비하는 중입니다...',
+  '사장님의 취재 노트와 만년필을 챙기는 중입니다...',
+  '골목 어귀에 북카페의 은은한 조명을 켜는 중입니다...',
+  '이야기가 머물 자리를 정성껏 정돈하는 중입니다...'
+];
+
 // 초기 데이터 선(先)로딩
 async function initApp() {
+  const randomLoadingMsg = randItem(OPENING_LOADING_MESSAGES);
+  document.getElementById('loading-status').innerHTML =
+    `<span class="spinner"></span> ${randomLoadingMsg}`;
+
   try {
     if (GAS_URL && !GAS_URL.includes('YOUR_SCRIPT_ID')) {
       const res = await fetch(GAS_URL);
