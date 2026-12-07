@@ -147,6 +147,7 @@ body {
   color: var(--dark-espresso);
   margin-bottom: 14px;
   min-height: 48px;
+  word-break: keep-all;
 }
 
 .btn-primary {
@@ -647,7 +648,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
 }
 
 .book-page {
@@ -764,6 +765,31 @@ body {
   font-size: 14px;
   font-weight: 600;
   color: var(--accent-brown);
+}
+
+.book-save-area {
+  display: flex;
+  justify-content: center;
+}
+
+.btn-save-img {
+  padding: 10px 20px;
+  background: var(--dark-espresso);
+  color: #FFFDF9;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+.btn-save-img:hover:not(:disabled) {
+  background: var(--accent-brown);
+  transform: translateY(-1px);
+}
+.btn-save-img:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 @media (max-width: 960px) {
