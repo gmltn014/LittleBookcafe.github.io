@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>작은 북카페 에세이</title>
+  <!-- Pretendard (기본 UI & 로그 폰트) -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 1. 오프닝 화면 (이름 입력 & 랜덤 개업 세팅) -->
+  <div id="opening-screen" class="screen active">
+    <div class="opening-card">
+      <div class="opening-badge">HEALING BOOK CAFE</div>
+      <h1>작은 북카페의 스무 날</h1>
+      <p class="opening-desc">하루의 끝, 조용한 골목에 당신만의 북카페 불을 밝혀보세요.</p>
+
+      <div id="loading-status" class="loading-box">
+        <span class="spinner"></span> 찻잎과 책장을 준비하는 중입니다...
+      </div>
+
+      <div id="setup-area" class="hidden">
+        <div class="input-group">
+          <label for="owner-name-input">북카페 주인의 이름을 적어주세요</label>
+          <input type="text" id="owner-name-input" placeholder="예: 신희수" maxlength="10" />
+        </div>
+
+        <div class="preview-box">
+          <div class="preview-label">오늘의 북카페 배경</div>
+          <p id="random-setting-text" class="setting-text"></p>
+          <button type="button" id="reroll-btn" class="btn-sub">🎲 다른 동네 알아보기 (<span id="reroll-count">3</span>회 남음)</button>
+        </div>
+
+        <button type="button" id="start-game-btn" class="btn-primary">북카페 문 열기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 메인 게임 화면 (3단 레이아웃) -->
+  <div id="game-screen" class="screen">
+    <!-- 상단 게이지 바 -->
+    <header class="top-bar">
+      <div class="day-badge">
+        📅 <span id="day-display">1일차</span> / <span id="max-day-display">20일</span>
+        <span id="weather-badge" class="weather-tag">☀️ 맑음</span>
+      </div>
+
+      <div class="gauges-container">
+        <div class="gauge-item">
+          <div class="gauge-label">☕ 원두 <span id="val-coffee">20%</span></div>
+          <div class="gauge-track"><div id="bar-coffee" class="gauge-fill coffee" style="width: 20%;"></div></div>
+        </div>
+        <div class="gauge-item">
+          <div class="gauge-label">🍵 찻잎 <span id="val-tea">20%</span></div>
+          <div class="gauge-track"><div id="bar-tea" class="gauge-fill tea" style="width: 20%;"></div></div>
+        </div>
+        <div class="gauge-item">
+          <div class="gauge-label">📚 책 <span id="val-book">20%</span></div>
+          <div class="gauge-track"><div id="bar-book" class="gauge-fill book" style="width: 20%;"></div></div>
+        </div>
+        <div class="gauge-item">
+          <div class="gauge-label">✨ 분위기 <span id="val-mood">70%</span></div>
+          <div class="gauge-track"><div id="bar-mood" class="gauge-fill mood" style="width: 70%;"></div></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 3단 본문 영역 -->
+    <main class="main-grid">
+      <!-- 좌측: 북카페 상태 & 프로필 -->
+      <aside class="panel left-panel">
+        <div class="cafe-illustration">
+          <div id="scene-emoji" class="scene-emoji">🏡</div>
+          <h2 id="cafe-title">신희수 사장님의 북카페</h2>
+          <p id="cafe-subtitle" class="cafe-subtitle"></p>
+        </div>
+
+        <div class="status-card">
+          <h3>오늘의 카페 상태</h3>
+          <ul class="status-list">
+            <li><span>사장님 성향</span><strong id="info-owner">-</strong></li>
+            <li><span>책 배송 상태</span><strong id="info-delivery">없음</strong></li>
+            <li><span>맞이한 손님</span><strong id="info-guest-count">0명</strong></li>
+          </ul>
+        </div>
+
+        <div class="tip-card">
+          💡 가운데 일지에서 마음에 드는 문장을 클릭하면 아래에 <strong>[노트에 적기]</strong> 버튼이 나타납니다.
+        </div>
+      </aside>
+
+      <!-- 중앙: 진행 로그 & 하단 액션 -->
+      <section class="panel center-panel">
+        <div class="panel-header">
+          <h3>📖 북카페 진행 일지</h3>
+          <span class="panel-hint">문장을 클릭해 노트에 스크랩하세요</span>
+        </div>
+
+        <div id="log-container" class="log-container"></div>
+
+        <!-- 선택된 로그 스크랩 바 -->
+        <div id="scrap-bar" class="scrap-bar hidden">
+          <span class="scrap-preview" id="scrap-preview-text"></span>
+          <button type="button" id="add-note-btn" class="btn-scrap">✍️ 노트에 적기</button>
+        </div>
+
+        <!-- 하단 선택지 액션 영역 -->
+        <div id="action-area" class="action-area"></div>
+      </section>
+
+      <!-- 우측: 사장님의 노트 -->
+      <aside class="panel right-panel">
+        <div class="panel-header">
+          <h3>📒 사장님의 노트</h3>
+          <span id="note-counter" class="note-counter">0 / 10</span>
+        </div>
+        <p class="note-desc">여기에 적은 문장들이 모여 마지막에 한 권의 책이 됩니다.</p>
+        <ul id="note-list" class="note-list"></ul>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 3. 책 집필 로딩 오버레이 -->
+  <div id="writing-screen" class="screen">
+    <div class="writing-box">
+      <div class="pen-icon">✒️</div>
+      <h2 id="writing-title">책을 쓰고 있으니 잠시만 기다려주세요...</h2>
+      <p>노트에 적어둔 소중한 순간들을 한 페이지씩 엮고 있습니다.</p>
+    </div>
+  </div>
+
+  <!-- 4. 최종 엔딩 책 뷰어 화면 -->
+  <div id="book-screen" class="screen">
+    <div class="book-wrapper">
+      <div id="book-page" class="book-page">
+        <!-- JS로 표지 / 본문 페이지 / 마지막 페이지 렌더링 -->
+      </div>
+
+      <div class="book-controls">
+        <button type="button" id="prev-page-btn" class="btn-page">‹ 이전 페이지</button>
+        <span id="page-indicator" class="page-indicator">표지</span>
+        <button type="button" id="next-page-btn" class="btn-page">다음 페이지 ›</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
