@@ -93,6 +93,8 @@
         <div class="tip-card">
           💡 가운데 일지에서 마음에 드는 문장을 클릭하면 아래에 <strong>[노트에 적기]</strong> 버튼이 나타납니다.
         </div>
+
+        <button type="button" id="early-close-btn" class="btn-early-close">🚪 북카페 문 닫기 (중간 종료)</button>
       </aside>
 
       <!-- 중앙: 진행 로그 & 하단 액션 -->
@@ -124,6 +126,22 @@
         <ul id="note-list" class="note-list"></ul>
       </aside>
     </main>
+  </div>
+
+  <!-- 중간 종료(조기 폐업) 2단계 확인 모달 -->
+  <div id="close-confirm-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-icon">🚪</div>
+      <h3>이대로 폐업하시겠나요?</h3>
+      <p>
+        아직 예정된 날이 모두 지나지 않았어요.<br />
+        지금 문을 닫으면 <strong>지금까지 노트에 적어둔 기록</strong>만으로 책이 만들어집니다.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-early-close-btn" class="btn-modal-danger">네, 문을 닫겠습니다</button>
+        <button type="button" id="cancel-early-close-btn" class="btn-modal-cancel">아니요, 계속 운영할게요</button>
+      </div>
+    </div>
   </div>
 
   <!-- 3. 책 집필 로딩 오버레이 -->
