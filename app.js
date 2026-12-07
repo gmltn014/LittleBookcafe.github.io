@@ -1,0 +1,762 @@
+// ★ 여기에 Apps Script 웹 앱 배포 URL을 넣어주세요 ★
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxh0b8qz0ZKnouSfTyhXFRh0Dr1VSRYokNPRx86jg6epkrGDeBRV2z-szJu5sLw5fhAGA/exec';
+
+// 시트 연결 전이나 오프라인 테스트용 기본 데이터
+const FALLBACK_DATA = {
+  config: [
+    { category: 'town', text: '파도 소리가 들리는 바닷가 마을', bonus_stat: 'none' },
+    { category: 'town', text: '북적북적한 대학가 골목', bonus_stat: 'none' },
+    { category: 'cafe', text: '햇살이 잘 드는 느긋한', bonus_stat: 'mood+5' },
+    { category: 'cafe', text: '고양이가 낮잠 자는 아늑한', bonus_stat: 'mood+5' },
+    { category: 'owner', text: '하루하루가 행복한 사장', bonus_stat: 'none' },
+    { category: 'owner', text: '새로운 시작에 설레는 초보 사장', bonus_stat: 'none' },
+    { category: 'open_reaction', text: '반응은 생각보다 좋았습니다.', bonus_stat: 'none' },
+    { category: 'open_reaction', text: '누군가 SNS에 카페 앞에서 찍은 사진을 올렸습니다.', bonus_stat: 'none' }
+  ],
+  morningLogs: [
+    { action_type: 'coffee', flavor_text: '고소한 원두를 갈았어요. 향이 카페 내부에 퍼지고 있어요.' },
+    { action_type: 'tea', flavor_text: '오늘은 페퍼민트로 준비했어요. 상쾌한 박하 향이 머리를 맑게 해줄 거예요.' },
+    { action_type: 'book_arrive', flavor_text: '책이 무사히 도착했어요.' },
+    { action_type: 'clean', flavor_text: '창틀의 먼지를 닦아내니 햇살이 한결 투명하게 들어오네요.' }
+  ],
+  dailyLogs: [
+    { mood_tag: 'warm', log_text: '길고양이가 카페 앞 햇살이 드는 자리에 식빵을 굽고 낮잠을 자고 있어요.' },
+    { mood_tag: 'fun', log_text: '손님들이 잠깐 줄을 섰어요. 진지하게 아르바이트를 구하는 게 좋겠어요.' },
+    { mood_tag: 'book', log_text: '어떤 손님이 좋은 책을 추천해 주셨어요. 마감하고 한 번 읽어봐야겠어요.' },
+    { mood_tag: 'weather', log_text: '오늘은 비가 조금씩 내리네요. 우산꽂이를 문 앞에 둘게요.' }
+  ],
+  guests: [
+    {
+      guest_story: '지친 표정의 직장인 손님이 창가 자리에 조용히 앉았습니다.',
+      coffee_res: '따뜻한 라떼 한 잔에 손님의 피로가 조금씩 녹아내렸습니다.',
+      tea_res: '{name}이 우려준 캐모마일 차를 마시며 손님이 편안한 숨을 내쉬었습니다.',
+      book_res: '{name}이 건넨 잔잔한 수필집에 손님이 깊이 빠져들었습니다.',
+      talk_res: '{name}의 다정한 안부 인사에 손님이 환하게 미소 지었습니다.',
+      pass_res: '손님은 조용히 창밖 풍경을 바라보다 가볍게 목례하고 나갔습니다.'
+    }
+  ],
+  closeLogs: [
+    { close_text: '해가 저물고 골목에 가로등이 켜졌습니다. {name}이 조용히 카페 간판의 불을 끄며 오늘 하루를 마무리했습니다.' }
+  ],
+  endingReviews: [
+    { condition_type: 'coffee', review_text: '사장님이 내려주시는 커피가 정말 맛있었어요.' },
+    { condition_type: 'tea', review_text: '따뜻한 차 한 잔 마시며 마음을 쉬어갈 수 있어 좋았습니다.' },
+    { condition_type: 'book', review_text: '사장님이 골라주신 책 덕분에 독서의 즐거움을 다시 알았어요.' },
+    { condition_type: 'talk', review_text: '사장님의 다정한 한마디 덕분에 늘 힘을 얻고 갔습니다.' },
+    { condition_type: 'pass', review_text: '조용히 눈치 보지 않고 머물다 갈 수 있어서 편했어요.' },
+    { condition_type: 'low_mood', review_text: '책이랑 음료는 좋았는데, 조금 정리가 덜 된 느낌이라 아쉬웠어요.' }
+  ]
+};
+
+const WEATHERS = [
+  { icon: '☀️', label: '맑음' },
+  { icon: '⛅', label: '구름 조금' },
+  { icon: '🌧️', label: '보슬비' },
+  { icon: '🍃', label: '선선한 바람' },
+  { icon: '🌥️', label: '흐림' }
+];
+
+let gameData = null;
+
+// 게임 상태 객체
+const state = {
+  rawName: '신희수',
+  ownerTitle: '신희수 사장님',
+  town: '',
+  cafeType: '',
+  ownerPersonality: '',
+  rerollsLeft: 3,
+
+  day: 1,
+  maxDay: 20,
+  weather: WEATHERS[0],
+
+  coffee: 20,
+  tea: 20,
+  book: 20,
+  mood: 70,
+
+  bookOrderedToday: false,
+  bookArrivingTomorrow: false,
+
+  stats: { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 },
+  usedDailyIndices: new Set(),
+  usedGuestIndices: new Set(),
+
+  logs: [],          // { id, day, text }
+  selectedLogId: null,
+  notes: [],         // { id, day, text }
+  maxNotes: 10,
+
+  endingFeeling: '',
+  bookPages: [],
+  currentPageIdx: 0
+};
+
+// 유틸 함수
+const randItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const clamp = (val, min = 0, max = 100) => Math.max(min, Math.min(max, val));
+const formatText = (str) => (str || '').replace(/\{name\}/g, state.ownerTitle);
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// 초기 데이터 선(先)로딩
+async function initApp() {
+  try {
+    if (GAS_URL && !GAS_URL.includes('YOUR_SCRIPT_ID')) {
+      const res = await fetch(GAS_URL);
+      const json = await res.json();
+      if (json && json.config && json.config.length > 0) {
+        gameData = json;
+      } else {
+        gameData = FALLBACK_DATA;
+      }
+    } else {
+      await sleep(700);
+      gameData = FALLBACK_DATA;
+    }
+  } catch (err) {
+    console.warn('시트 로드 실패, 기본 데이터 사용:', err);
+    gameData = FALLBACK_DATA;
+  }
+
+  document.getElementById('loading-status').classList.add('hidden');
+  document.getElementById('setup-area').classList.remove('hidden');
+  rollOpeningBackground();
+}
+
+// 랜덤 배경 조합
+function rollOpeningBackground() {
+  const towns = gameData.config.filter(c => c.category === 'town');
+  const cafes = gameData.config.filter(c => c.category === 'cafe');
+  const owners = gameData.config.filter(c => c.category === 'owner');
+
+  state.town = randItem(towns).text;
+  state.cafeType = randItem(cafes).text;
+  state.ownerPersonality = randItem(owners).text;
+
+  updateOpeningPreview();
+}
+
+function updateOpeningPreview() {
+  const inputVal = document.getElementById('owner-name-input').value.trim();
+  const displayName = inputVal || '신희수';
+  document.getElementById('random-setting-text').textContent =
+    `'${state.town}의 ${state.cafeType} 북카페, ${state.ownerPersonality} ${displayName}.'`;
+}
+
+document.getElementById('owner-name-input').addEventListener('input', updateOpeningPreview);
+
+document.getElementById('reroll-btn').addEventListener('click', () => {
+  if (state.rerollsLeft <= 0) return;
+  state.rerollsLeft--;
+  document.getElementById('reroll-count').textContent = state.rerollsLeft;
+  if (state.rerollsLeft === 0) {
+    document.getElementById('reroll-btn').disabled = true;
+  }
+  rollOpeningBackground();
+});
+
+// 게임 시작
+document.getElementById('start-game-btn').addEventListener('click', () => {
+  const inputVal = document.getElementById('owner-name-input').value.trim();
+  state.rawName = inputVal || '신희수';
+  state.ownerTitle = `${state.rawName} 사장님`;
+
+  // 초기 게이지 설정 (원두/찻잎/책 20%, 분위기 50~100% 랜덤)
+  state.coffee = 20;
+  state.tea = 20;
+  state.book = 20;
+  state.mood = randInt(50, 100);
+
+  state.day = 1;
+  state.maxDay = 20;
+  state.bookArrivingTomorrow = false;
+  state.stats = { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 };
+  state.usedDailyIndices.clear();
+  state.usedGuestIndices.clear();
+  state.logs = [];
+  state.notes = [];
+  state.selectedLogId = null;
+
+  // UI 초기화
+  document.getElementById('cafe-title').textContent = `${state.ownerTitle}의 북카페`;
+  document.getElementById('cafe-subtitle').textContent = `${state.town}의 ${state.cafeType} 북카페`;
+  document.getElementById('info-owner').textContent = state.ownerPersonality;
+  document.getElementById('log-container').innerHTML = '';
+  renderNotes();
+  updateTopBar();
+
+  switchScreen('game-screen');
+  startDay(true);
+});
+
+function switchScreen(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(screenId).classList.add('active');
+}
+
+function updateTopBar() {
+  document.getElementById('day-display').textContent = `${state.day}일차`;
+  document.getElementById('max-day-display').textContent = `${state.maxDay}일`;
+  document.getElementById('weather-badge').textContent = `${state.weather.icon} ${state.weather.label}`;
+
+  ['coffee', 'tea', 'book', 'mood'].forEach(key => {
+    const val = state[key];
+    document.getElementById(`val-${key}`).textContent = `${val}%`;
+    document.getElementById(`bar-${key}`).style.width = `${val}%`;
+  });
+
+  document.getElementById('info-delivery').textContent =
+    state.bookArrivingTomorrow ? '📦 내일 도착 예정' : '없음';
+  const totalGuests = state.stats.coffee + state.stats.tea + state.stats.book + state.stats.talk + state.stats.pass;
+  document.getElementById('info-guest-count').textContent = `${totalGuests}명`;
+}
+
+// 로그 추가 함수
+function addLog(text, options = {}) {
+  const container = document.getElementById('log-container');
+  const div = document.createElement('div');
+
+  if (options.isDivider) {
+    div.className = 'log-item day-divider';
+    div.textContent = text;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return;
+  }
+
+  const logObj = {
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    day: state.day,
+    text: text
+  };
+  state.logs.push(logObj);
+
+  div.className = 'log-item' + (options.isGuest ? ' guest-highlight' : '');
+  div.dataset.logId = logObj.id;
+  div.textContent = text;
+
+  div.addEventListener('click', () => selectLogForScrap(logObj, div));
+
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function selectLogForScrap(logObj, element) {
+  document.querySelectorAll('.log-item.selected').forEach(el => el.classList.remove('selected'));
+  element.classList.add('selected');
+  state.selectedLogId = logObj.id;
+
+  const scrapBar = document.getElementById('scrap-bar');
+  document.getElementById('scrap-preview-text').textContent = `"${logObj.text}"`;
+  scrapBar.classList.remove('hidden');
+}
+
+document.getElementById('add-note-btn').addEventListener('click', () => {
+  if (!state.selectedLogId) return;
+  const targetLog = state.logs.find(l => l.id === state.selectedLogId);
+  if (!targetLog) return;
+
+  if (state.notes.some(n => n.id === targetLog.id)) {
+    alert('이미 노트에 적힌 문장입니다.');
+    return;
+  }
+  if (state.notes.length >= state.maxNotes) {
+    alert(`노트에는 최대 ${state.maxNotes}개의 문장만 담을 수 있어요. 기존 문장을 지우고 다시 적어보세요.`);
+    return;
+  }
+
+  state.notes.push({ ...targetLog });
+  const logEl = document.querySelector(`.log-item[data-log-id="${targetLog.id}"]`);
+  if (logEl) {
+    logEl.classList.add('scrapped');
+    logEl.classList.remove('selected');
+  }
+  document.getElementById('scrap-bar').classList.add('hidden');
+  state.selectedLogId = null;
+  renderNotes();
+});
+
+function renderNotes() {
+  const list = document.getElementById('note-list');
+  list.innerHTML = '';
+  document.getElementById('note-counter').textContent = `${state.notes.length} / ${state.maxNotes}`;
+
+  state.notes.forEach((note, idx) => {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.textContent = `${idx + 1}. ${note.text}`;
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'note-del-btn';
+    delBtn.textContent = '✕';
+    delBtn.title = '노트에서 지우기';
+    delBtn.addEventListener('click', () => {
+      state.notes.splice(idx, 1);
+      const logEl = document.querySelector(`.log-item[data-log-id="${note.id}"]`);
+      if (logEl) logEl.classList.remove('scrapped');
+      renderNotes();
+    });
+
+    li.appendChild(span);
+    li.appendChild(delBtn);
+    list.appendChild(li);
+  });
+}
+
+// 중복 없는 랜덤 일상 로그 추출
+function getUniqueDailyLogs(count) {
+  const pool = gameData.dailyLogs;
+  if (state.usedDailyIndices.size >= pool.length) {
+    state.usedDailyIndices.clear();
+  }
+  const picked = [];
+  let attempts = 0;
+  while (picked.length < count && attempts < 200) {
+    attempts++;
+    const idx = Math.floor(Math.random() * pool.length);
+    if (!state.usedDailyIndices.has(idx)) {
+      state.usedDailyIndices.add(idx);
+      picked.push(formatText(pool[idx].log_text));
+    }
+  }
+  return picked;
+}
+
+// 하루 시작 (Phase 1)
+async function startDay(isFirstDay = false) {
+  state.weather = randItem(WEATHERS);
+  updateTopBar();
+
+  addLog(`── ${state.day}일차 (${state.weather.label}) ──`, { isDivider: true });
+
+  if (isFirstDay) {
+    const reactions = gameData.config.filter(c => c.category === 'open_reaction');
+    const reactionText = randItem(reactions).text;
+    addLog(`${state.ownerTitle}이 ${state.town}의 ${state.cafeType} 북카페를 개업했습니다. ${reactionText}`);
+  } else {
+    // 전날 주문한 책 배송 도착 체크
+    if (state.bookArrivingTomorrow) {
+      state.bookArrivingTomorrow = false;
+      state.book = clamp(state.book + 30);
+      const arrivePool = gameData.morningLogs.filter(m => m.action_type === 'book_arrive');
+      const arriveMsg = arrivePool.length ? randItem(arrivePool).flavor_text : '책이 무사히 도착했어요.';
+      addLog(`📦 ${arriveMsg} ${state.ownerTitle}이 새 책들을 서가에 꽂았습니다. (책 +30%)`);
+      updateTopBar();
+    } else {
+      addLog(`${state.weather.icon} ${state.day}일차 아침이 밝았습니다. ${state.ownerTitle}이 북카페의 문을 열었습니다.`);
+    }
+  }
+
+  renderMorningChoices();
+}
+
+function renderMorningChoices() {
+  const area = document.getElementById('action-area');
+  area.innerHTML = '';
+
+  const isLastDay = state.day === state.maxDay;
+  const disableBookOrder = state.bookArrivingTomorrow || isLastDay;
+  const bookBtnLabel = state.bookArrivingTomorrow
+    ? '📦 책 배송 오는 중'
+    : isLastDay
+      ? '📚 새 책 구매 (마지막 날 불가)'
+      : '📚 새 책 구매하기 (내일 도착)';
+
+  const choices = [
+    { label: '☕ 원두 갈기 (+30%)', action: () => handleMorningAction('coffee') },
+    { label: '🍵 찻잎 준비하기 (+30%)', action: () => handleMorningAction('tea') },
+    { label: bookBtnLabel, disabled: disableBookOrder, action: () => handleMorningAction('book') },
+    { label: '🧹 북카페 청소하기 (분위기 +25%)', action: () => handleMorningAction('clean') }
+  ];
+
+  choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'action-btn';
+    btn.textContent = c.label;
+    if (c.disabled) btn.disabled = true;
+    btn.addEventListener('click', c.action);
+    area.appendChild(btn);
+  });
+}
+
+// 아침 준비 처리 -> 오전 일상 로그 2개 -> 손님 등장 (Phase 2)
+async function handleMorningAction(type) {
+  document.getElementById('action-area').innerHTML = '';
+
+  if (type === 'coffee') {
+    state.coffee = clamp(state.coffee + 30);
+    const pool = gameData.morningLogs.filter(m => m.action_type === 'coffee');
+    const flavor = pool.length ? randItem(pool).flavor_text : '';
+    addLog(`${state.ownerTitle}이 원두를 갈았습니다. ${flavor}`);
+  } else if (type === 'tea') {
+    state.tea = clamp(state.tea + 30);
+    const pool = gameData.morningLogs.filter(m => m.action_type === 'tea');
+    const flavor = pool.length ? randItem(pool).flavor_text : '';
+    addLog(`${state.ownerTitle}이 오늘의 찻잎을 준비했습니다. ${flavor}`);
+  } else if (type === 'book') {
+    state.bookArrivingTomorrow = true;
+    addLog(`${state.ownerTitle}이 손님들에게 권할 새 책들을 온라인 서점에 주문했습니다. 내일 아침에 도착할 거예요.`);
+  } else if (type === 'clean') {
+    state.mood = clamp(state.mood + 25);
+    const pool = gameData.morningLogs.filter(m => m.action_type === 'clean');
+    const flavor = pool.length ? randItem(pool).flavor_text : '';
+    addLog(`${state.ownerTitle}이 북카페 구석구석을 정돈했습니다. ${flavor}`);
+  }
+
+  updateTopBar();
+
+  // 오전 일상 로그 2개 순차 출력
+  const morningDailies = getUniqueDailyLogs(2);
+  for (const text of morningDailies) {
+    await sleep(420);
+    addLog(text);
+  }
+
+  await sleep(450);
+  spawnGuest();
+}
+
+// 특별 손님 등장
+function spawnGuest() {
+  const pool = gameData.guests;
+  if (state.usedGuestIndices.size >= pool.length) {
+    state.usedGuestIndices.clear();
+  }
+  let idx = Math.floor(Math.random() * pool.length);
+  while (state.usedGuestIndices.has(idx) && pool.length > 1) {
+    idx = Math.floor(Math.random() * pool.length);
+  }
+  state.usedGuestIndices.add(idx);
+
+  const guest = pool[idx];
+  addLog(`🔔 ${formatText(guest.guest_story)}`, { isGuest: true });
+
+  renderGuestChoices(guest);
+}
+
+function renderGuestChoices(guest) {
+  const area = document.getElementById('action-area');
+  area.innerHTML = '';
+
+  const options = [
+    {
+      label: '☕ 커피 내어주기 (-10%)',
+      disabled: state.coffee < 10,
+      action: () => handleGuestResponse(guest, 'coffee')
+    },
+    {
+      label: '🍵 차 우려주기 (-10%)',
+      disabled: state.tea < 10,
+      action: () => handleGuestResponse(guest, 'tea')
+    },
+    {
+      label: '📚 책 건네주기 (-10%)',
+      disabled: state.book < 10,
+      action: () => handleGuestResponse(guest, 'book')
+    },
+    {
+      label: '💬 다정하게 말 건네기',
+      disabled: state.mood < 30,
+      action: () => handleGuestResponse(guest, 'talk')
+    },
+    {
+      label: '🚪 조용히 배웅하기',
+      disabled: false,
+      secondary: true,
+      action: () => handleGuestResponse(guest, 'pass')
+    }
+  ];
+
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'action-btn' + (opt.secondary ? ' secondary' : '');
+    btn.textContent = opt.label;
+    if (opt.disabled) btn.disabled = true;
+    btn.addEventListener('click', opt.action);
+    area.appendChild(btn);
+  });
+}
+
+// 손님 응대 처리 -> 오후 일상 로그 2~3개 -> 하루 마감 (Phase 3)
+async function handleGuestResponse(guest, choice) {
+  document.getElementById('action-area').innerHTML = '';
+
+  let resText = '';
+  if (choice === 'coffee') {
+    state.coffee = clamp(state.coffee - 10);
+    state.stats.coffee++;
+    resText = guest.coffee_res;
+  } else if (choice === 'tea') {
+    state.tea = clamp(state.tea - 10);
+    state.stats.tea++;
+    resText = guest.tea_res;
+  } else if (choice === 'book') {
+    state.book = clamp(state.book - 10);
+    state.stats.book++;
+    resText = guest.book_res;
+  } else if (choice === 'talk') {
+    state.stats.talk++;
+    resText = guest.talk_res;
+  } else {
+    state.stats.pass++;
+    resText = guest.pass_res;
+  }
+
+  addLog(formatText(resText));
+  updateTopBar();
+
+  // 오후 일상 로그 2~3개 순차 출력 (총 하루 4~5개 일상 로그 완성)
+  const afternoonCount = randInt(2, 3);
+  const afternoonDailies = getUniqueDailyLogs(afternoonCount);
+  for (const text of afternoonDailies) {
+    await sleep(420);
+    addLog(text);
+  }
+
+  await sleep(450);
+  endOfDayProcess();
+}
+
+// 하루 마감 처리 (일반 손님 방문으로 인한 랜덤 재료 소모 + 분위기 감소)
+function endOfDayProcess() {
+  state.stats.moodSum += state.mood;
+
+  const coffeeDrop = randInt(0, 15);
+  const teaDrop = randInt(0, 15);
+  const bookDrop = randInt(0, 15);
+  const moodDrop = randInt(5, 10);
+
+  state.coffee = clamp(state.coffee - coffeeDrop);
+  state.tea = clamp(state.tea - teaDrop);
+  state.book = clamp(state.book - bookDrop);
+  state.mood = clamp(state.mood - moodDrop);
+
+  updateTopBar();
+
+  const closePool = gameData.closeLogs;
+  const closeMsg = closePool.length
+    ? formatText(randItem(closePool).close_text)
+    : `${state.ownerTitle}이 오늘 하루를 마무리했습니다.`;
+
+  addLog(`🌙 ${closeMsg}`);
+
+  const area = document.getElementById('action-area');
+  area.innerHTML = '';
+  const finishBtn = document.createElement('button');
+  finishBtn.className = 'action-btn';
+  finishBtn.textContent = '🌙 오늘 하루를 마무리하기';
+  finishBtn.addEventListener('click', onFinishDayClick);
+  area.appendChild(finishBtn);
+}
+
+// 마무리 버튼 클릭 분기 (일반 다음 날 / 20일차 결산 / 30일차 최종 엔딩)
+function onFinishDayClick() {
+  if (state.day === 20 && state.maxDay === 20) {
+    startTwentyDayReview();
+  } else if (state.day >= state.maxDay) {
+    startBookEnding();
+  } else {
+    state.day++;
+    startDay(false);
+  }
+}
+
+// 20일차 중간 결산 시퀀스
+function startTwentyDayReview() {
+  document.getElementById('action-area').innerHTML = '';
+  addLog(`── 스무 날의 기록 결산 ──`, { isDivider: true });
+  addLog(`"약 한 달간의 북카페를 운영했어요. 어떠셨나요?"`);
+
+  const feelings = [
+    { label: '😊 행복했어요', text: '행복했다고' },
+    { label: '🌿 좋았어요', text: '잔잔하고 좋았다고' },
+    { label: '😮‍💨 지쳤어요', text: '조금은 지쳤지만 값진 시간이었다고' },
+    { label: '☁️ 별로였어요', text: '생각보다 쉽지 않은 나날이었다고' }
+  ];
+
+  const area = document.getElementById('action-area');
+  feelings.forEach(f => {
+    const btn = document.createElement('button');
+    btn.className = 'action-btn';
+    btn.textContent = f.label;
+    btn.addEventListener('click', () => handleTwentyDayFeeling(f.label, f.text));
+    area.appendChild(btn);
+  });
+}
+
+async function handleTwentyDayFeeling(label, logPhrase) {
+  state.endingFeeling = label;
+  document.getElementById('action-area').innerHTML = '';
+
+  addLog(`${state.ownerTitle}은 지난 스무 날을 떠올리며 ${logPhrase} 답했습니다.`);
+  await sleep(600);
+
+  // 플레이 성향 분석 후 손님 인터뷰 반응 출력
+  addLog(`"서점의 손님들은 북카페가 있어서 어떻냐는 질문에 이렇게 대답했어요."`);
+  await sleep(500);
+
+  const avgMood = state.stats.moodSum / 20;
+  let condType = 'talk';
+
+  if (avgMood < 35) {
+    condType = 'low_mood';
+  } else {
+    const counts = [
+      { type: 'coffee', val: state.stats.coffee },
+      { type: 'tea', val: state.stats.tea },
+      { type: 'book', val: state.stats.book },
+      { type: 'talk', val: state.stats.talk },
+      { type: 'pass', val: state.stats.pass }
+    ];
+    counts.sort((a, b) => b.val - a.val);
+    condType = counts[0].type;
+  }
+
+  const reviewPool = gameData.endingReviews.filter(r => r.condition_type === condType);
+  const reviewText = reviewPool.length
+    ? randItem(reviewPool).review_text
+    : '사장님 덕분에 따뜻한 시간을 보낼 수 있었어요.';
+
+  addLog(`💬 "${reviewText}"`, { isGuest: true });
+  await sleep(600);
+
+  addLog(`"북카페, 조금 더 운영해볼까요?"`);
+
+  const area = document.getElementById('action-area');
+  const yesBtn = document.createElement('button');
+  yesBtn.className = 'action-btn';
+  yesBtn.textContent = '✨ 응 (30일까지 연장 운영)';
+  yesBtn.addEventListener('click', () => {
+    state.maxDay = 30;
+    addLog(`손님들의 이야기를 들은 ${state.ownerTitle}은 열흘 더 북카페의 불을 밝히기로 마음먹었습니다.`);
+    updateTopBar();
+    state.day++;
+    setTimeout(() => startDay(false), 700);
+  });
+
+  const noBtn = document.createElement('button');
+  noBtn.className = 'action-btn secondary';
+  noBtn.textContent = '📖 아니 (20일에서 마무리하기)';
+  noBtn.addEventListener('click', () => {
+    addLog(`${state.ownerTitle}은 스무 날의 기억을 간직한 채, 조용히 북카페의 문을 닫기로 했습니다.`);
+    setTimeout(() => startBookEnding(), 700);
+  });
+
+  area.appendChild(yesBtn);
+  area.appendChild(noBtn);
+}
+
+// 최종 엔딩 책 출간 연출
+async function startBookEnding() {
+  document.getElementById('action-area').innerHTML = '';
+  addLog(`${state.ownerTitle}은 노트에 적었던 순간들로 책을 쓰기로 했어요. 책을 쓰고 있으니 잠시만 기다려주세요.`);
+
+  await sleep(1400);
+  document.getElementById('writing-title').textContent =
+    `${state.ownerTitle}이 책을 쓰고 있으니 잠시만 기다려주세요...`;
+  switchScreen('writing-screen');
+
+  await sleep(2200);
+  buildBookPages();
+  state.currentPageIdx = 0;
+  renderBookPage();
+  switchScreen('book-screen');
+}
+
+function buildBookPages() {
+  const pages = [];
+
+  // 0페이지: 표지
+  pages.push({
+    type: 'cover',
+    title: `${state.rawName}의 북카페 에세이`,
+    subtitle: `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 기록`,
+    author: `지은이 : ${state.ownerTitle}`
+  });
+
+  // 본문: 노트에 스크랩한 문장들 (비어 있으면 대표 로그 자동 발췌)
+  let chapters = state.notes;
+  if (chapters.length === 0) {
+    chapters = state.logs.slice(0, 3);
+  }
+
+  chapters.forEach((item, idx) => {
+    pages.push({
+      type: 'content',
+      day: item.day,
+      text: item.text,
+      pageNum: idx + 1
+    });
+  });
+
+  // 마지막 페이지: 에필로그 & 새로 열기
+  pages.push({
+    type: 'epilogue',
+    feeling: state.endingFeeling || '😊 행복했어요',
+    text: `${state.day}일 동안 작은 북카페의 불을 밝혀준 ${state.ownerTitle}, 오늘도 고생 많으셨습니다. 당신의 내일에도 따뜻한 책 한 권의 여유가 함께하길 바랍니다.`
+  });
+
+  state.bookPages = pages;
+}
+
+function renderBookPage() {
+  const page = state.bookPages[state.currentPageIdx];
+  const container = document.getElementById('book-page');
+  const total = state.bookPages.length;
+
+  if (page.type === 'cover') {
+    container.innerHTML = `
+      <div class="book-cover-tag">작은 북카페 기록집</div>
+      <h1 class="book-cover-title">《${page.title}》</h1>
+      <p class="book-cover-sub">${page.subtitle}</p>
+      <div class="book-cover-author">${page.author}</div>
+    `;
+    document.getElementById('page-indicator').textContent = '표지';
+  } else if (page.type === 'content') {
+    container.innerHTML = `
+      <div class="book-day-meta">${page.day}일차의 기록</div>
+      <p class="book-sentence">${page.text}</p>
+    `;
+    document.getElementById('page-indicator').textContent = `${page.pageNum} / ${total - 2} 페이지`;
+  } else if (page.type === 'epilogue') {
+    container.innerHTML = `
+      <div class="book-epilogue-title">작가의 말</div>
+      <p class="book-epilogue-text">${page.text}</p>
+      <button type="button" id="restart-game-btn" class="btn-restart">🌱 북카페 새로 열기</button>
+    `;
+    document.getElementById('page-indicator').textContent = '마지막 페이지';
+
+    document.getElementById('restart-game-btn').addEventListener('click', () => {
+      state.rerollsLeft = 3;
+      document.getElementById('reroll-count').textContent = '3';
+      document.getElementById('reroll-btn').disabled = false;
+      rollOpeningBackground();
+      switchScreen('opening-screen');
+    });
+  }
+
+  document.getElementById('prev-page-btn').disabled = state.currentPageIdx === 0;
+  document.getElementById('next-page-btn').disabled = state.currentPageIdx === total - 1;
+}
+
+document.getElementById('prev-page-btn').addEventListener('click', () => {
+  if (state.currentPageIdx > 0) {
+    state.currentPageIdx--;
+    renderBookPage();
+  }
+});
+
+document.getElementById('next-page-btn').addEventListener('click', () => {
+  if (state.currentPageIdx < state.bookPages.length - 1) {
+    state.currentPageIdx++;
+    renderBookPage();
+  }
+});
+
+// 앱 시작
+initApp();
