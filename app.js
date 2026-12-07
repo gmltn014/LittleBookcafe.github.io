@@ -25,7 +25,9 @@ const FALLBACK_DATA = {
     { mood_tag: 'cafe', log_text: '단골손님이 해외여행을 다녀오셨다며 향긋한 원두 한 봉지를 선물해 주셨어요.', stat_effect: 'coffee+10' },
     { mood_tag: 'cafe', log_text: '지인이 향이 정말 좋다며 고급 찻잎 틴케이스를 선물로 보내왔습니다.', stat_effect: 'tea+10' },
     { mood_tag: 'book', log_text: '아는 지인이 북카페 손님들과 함께 읽으라며 재미있게 읽은 책 몇 권을 선물해 주었습니다.', stat_effect: 'book+10' },
-    { mood_tag: 'weather', log_text: '창문을 활짝 여니 산뜻한 바람이 불어와 카페 안의 먼지를 기분 좋게 쓸어주는 것 같아요.', stat_effect: 'mood+10' }
+    { mood_tag: 'weather', log_text: '창문을 활짝 여니 산뜻한 바람이 불어와 카페 안의 먼지를 기분 좋게 쓸어주는 것 같아요.', stat_effect: 'mood+10' },
+    { mood_tag: 'peace', log_text: '오늘은 손님들의 발길이 한산해 카페 안이 무척 평화로워요.', stat_effect: 'none' },
+    { mood_tag: 'peace', log_text: '창밖의 햇살만 조용히 머물다 가는 한가로운 오후입니다.', stat_effect: 'none' }
   ],
   guests: [
     {
@@ -58,12 +60,25 @@ const WEATHERS = [
   { icon: '🌥️', label: '흐림' }
 ];
 
+const OPENING_LOADING_MESSAGES = [
+  '찻잎과 책장을 준비하는 중입니다...',
+  '갓 볶은 원두의 고소한 향을 채우는 중입니다...',
+  '오늘의 추천 도서를 서가에 꽂아두는 중입니다...',
+  '창가 테이블 위로 따뜻한 햇살을 들이는 중입니다...',
+  '찻잔을 따스하게 데우며 첫 손님을 기다리는 중입니다...',
+  '책방 문 앞의 작은 입간판을 닦아내는 중입니다...',
+  '잔잔한 배경 음악을 고르며 오픈을 준비하는 중입니다...',
+  '사장님의 취재 노트와 만년필을 챙기는 중입니다...',
+  '골목 어귀에 북카페의 은은한 조명을 켜는 중입니다...',
+  '이야기가 머물 자리를 정성껏 정돈하는 중입니다...'
+];
+
 let gameData = null;
 
 // 게임 상태 객체
 const state = {
-  rawName: '신희수',
-  ownerTitle: '신희수 사장님',
+  rawName: '초보',
+  ownerTitle: '초보 사장님',
   town: '',
   cafeType: '',
   ownerPersonality: '',
@@ -72,6 +87,7 @@ const state = {
   day: 1,
   maxDay: 20,
   weather: WEATHERS[0],
+  isEarlyClosed: false,
 
   coffee: 20,
   tea: 20,
@@ -81,12 +97,15 @@ const state = {
   bookArrivingTomorrow: false,
 
   stats: { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 },
+  guestStreak: 0,
+  peaceStreak: 0,
   usedDailyIndices: new Set(),
+  usedPeaceIndices: new Set(),
   usedGuestIndices: new Set(),
 
-  logs: [],          // { id, day, text }
+  logs: [],
   selectedLogId: null,
-  notes: [],         // { id, day, text }
+  notes: [],
   maxNotes: 10,
 
   endingFeeling: '',
@@ -104,7 +123,6 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// 로그 컨테이너 맨 아래로 확실히 이동시키는 함수 (선택지 생성 직후 레이아웃 재계산 반영)
 function scrollLogToBottom() {
   const container = document.getElementById('log-container');
   if (!container) return;
@@ -135,20 +153,6 @@ function applyStatEffect(effectStr) {
     text: `${labelMap[key]} +${amount}%`
   };
 }
-
-// 초기 로딩 랜덤 문구 10개
-const OPENING_LOADING_MESSAGES = [
-  '찻잎과 책장을 준비하는 중입니다...',
-  '갓 볶은 원두의 고소한 향을 채우는 중입니다...',
-  '오늘의 추천 도서를 서가에 꽂아두는 중입니다...',
-  '창가 테이블 위로 따뜻한 햇살을 들이는 중입니다...',
-  '찻잔을 따스하게 데우며 첫 손님을 기다리는 중입니다...',
-  '책방 문 앞의 작은 입간판을 닦아내는 중입니다...',
-  '잔잔한 배경 음악을 고르며 오픈을 준비하는 중입니다...',
-  '사장님의 취재 노트와 만년필을 챙기는 중입니다...',
-  '골목 어귀에 북카페의 은은한 조명을 켜는 중입니다...',
-  '이야기가 머물 자리를 정성껏 정돈하는 중입니다...'
-];
 
 // 초기 데이터 선(先)로딩
 async function initApp() {
@@ -224,9 +228,13 @@ document.getElementById('start-game-btn').addEventListener('click', () => {
 
   state.day = 1;
   state.maxDay = 20;
+  state.isEarlyClosed = false;
   state.bookArrivingTomorrow = false;
   state.stats = { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 };
+  state.guestStreak = 0;
+  state.peaceStreak = 0;
   state.usedDailyIndices.clear();
+  state.usedPeaceIndices.clear();
   state.usedGuestIndices.clear();
   state.logs = [];
   state.notes = [];
@@ -266,7 +274,7 @@ function updateTopBar() {
   document.getElementById('info-guest-count').textContent = `${totalGuests}명`;
 }
 
-// 로그 추가 함수 (options.badges: [{ type: 'gain'|'loss', text: '☕ 원두 +10%' }])
+// 로그 추가 함수
 function addLog(text, options = {}) {
   const container = document.getElementById('log-container');
   const div = document.createElement('div');
@@ -276,7 +284,7 @@ function addLog(text, options = {}) {
     div.textContent = text;
     container.appendChild(div);
     scrollLogToBottom();
-    return;
+    return null;
   }
 
   const logObj = {
@@ -289,6 +297,7 @@ function addLog(text, options = {}) {
   let classNames = 'log-item';
   if (options.isGuest) classNames += ' guest-highlight';
   if (options.isBonus) classNames += ' bonus-highlight';
+  if (options.isPeace) classNames += ' peace-highlight';
 
   div.className = classNames;
   div.dataset.logId = logObj.id;
@@ -298,7 +307,6 @@ function addLog(text, options = {}) {
   textEl.textContent = text;
   div.appendChild(textEl);
 
-  // 자원 변동 뱃지 블럭 렌더링
   if (options.badges && options.badges.length > 0) {
     const badgeRow = document.createElement('div');
     badgeRow.className = 'log-badges';
@@ -317,6 +325,7 @@ function addLog(text, options = {}) {
 
   container.appendChild(div);
   scrollLogToBottom();
+  return logObj;
 }
 
 function selectLogForScrap(logObj, element) {
@@ -395,15 +404,17 @@ function renderNotes() {
   });
 }
 
-// 중복 없는 랜덤 일상 로그 추출
+// 중복 없는 랜덤 일상 로그 추출 ('peace' 제외 일반 일상 로그)
 function getUniqueDailyLogs(count) {
-  const pool = gameData.dailyLogs;
+  const pool = gameData.dailyLogs.filter(
+    d => (d.mood_tag || '').trim().toLowerCase() !== 'peace'
+  );
   if (state.usedDailyIndices.size >= pool.length) {
     state.usedDailyIndices.clear();
   }
   const picked = [];
   let attempts = 0;
-  while (picked.length < count && attempts < 200) {
+  while (picked.length < count && attempts < 250) {
     attempts++;
     const idx = Math.floor(Math.random() * pool.length);
     if (!state.usedDailyIndices.has(idx)) {
@@ -418,13 +429,34 @@ function getUniqueDailyLogs(count) {
   return picked;
 }
 
+// 평화로운 날 문구 추출 ('peace' 태그 전용)
+function getPeacefulDayMessage() {
+  const peacePool = gameData.dailyLogs.filter(
+    d => (d.mood_tag || '').trim().toLowerCase() === 'peace'
+  );
+  if (peacePool.length === 0) {
+    return '오늘은 손님들의 발길이 한산해 카페 안이 무척 평화로워요.';
+  }
+  if (state.usedPeaceIndices.size >= peacePool.length) {
+    state.usedPeaceIndices.clear();
+  }
+  let idx = Math.floor(Math.random() * peacePool.length);
+  while (state.usedPeaceIndices.has(idx) && peacePool.length > 1) {
+    idx = Math.floor(Math.random() * peacePool.length);
+  }
+  state.usedPeaceIndices.add(idx);
+  return formatText(peacePool[idx].log_text);
+}
+
 // 하루 시작 (Phase 1)
 async function startDay(isFirstDay = false) {
+  if (state.isEarlyClosed) return;
   state.weather = randItem(WEATHERS);
   updateTopBar();
 
   addLog(`── ${state.day}일차 (${state.weather.label}) ──`, { isDivider: true });
   await sleep(650);
+  if (state.isEarlyClosed) return;
 
   if (isFirstDay) {
     const reactions = gameData.config.filter(c => c.category === 'open_reaction');
@@ -447,6 +479,7 @@ async function startDay(isFirstDay = false) {
   }
 
   await sleep(750);
+  if (state.isEarlyClosed) return;
   renderMorningChoices();
 }
 
@@ -481,7 +514,7 @@ function renderMorningChoices() {
   scrollLogToBottom();
 }
 
-// 아침 준비 처리 -> 오전 일상 로그 2개 -> 손님 등장 (Phase 2)
+// 아침 준비 처리 -> 오전 일상 로그 2개 -> 50% 확률 분기 (특별 손님 vs 평화로운 날)
 async function handleMorningAction(type) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -513,10 +546,10 @@ async function handleMorningAction(type) {
 
   updateTopBar();
 
-  // 오전 일상 로그 2개 천천히 출력
   const morningDailies = getUniqueDailyLogs(2);
   for (const item of morningDailies) {
     await sleep(1100);
+    if (state.isEarlyClosed) return;
     const bonusBadge = applyStatEffect(item.statEffect);
     if (bonusBadge) updateTopBar();
     addLog(item.text, {
@@ -526,10 +559,49 @@ async function handleMorningAction(type) {
   }
 
   await sleep(1200);
-  spawnGuest();
+  if (state.isEarlyClosed) return;
+
+  // 50% 확률 분기 (단, 같은 패턴이 2일 연속 나오면 3일째는 무조건 반대 이벤트 발생)
+  let isGuestDay = Math.random() < 0.5;
+  if (state.guestStreak >= 2) isGuestDay = false;
+  if (state.peaceStreak >= 2) isGuestDay = true;
+
+  if (isGuestDay) {
+    state.guestStreak++;
+    state.peaceStreak = 0;
+    spawnGuest();
+  } else {
+    state.peaceStreak++;
+    state.guestStreak = 0;
+    handlePeacefulDay();
+  }
 }
 
-// 특별 손님 등장
+// 평화로운 날 처리 (손님 미방문 -> 오후 일상 로그 4~5개 출력 후 마감)
+async function handlePeacefulDay() {
+  const peaceMsg = getPeacefulDayMessage();
+  addLog(`🌿 ${peaceMsg}`, { isPeace: true });
+
+  const afternoonCount = randInt(4, 5);
+  const afternoonDailies = getUniqueDailyLogs(afternoonCount);
+
+  for (const item of afternoonDailies) {
+    await sleep(1100);
+    if (state.isEarlyClosed) return;
+    const bonusBadge = applyStatEffect(item.statEffect);
+    if (bonusBadge) updateTopBar();
+    addLog(item.text, {
+      isBonus: Boolean(bonusBadge),
+      badges: bonusBadge ? [bonusBadge] : []
+    });
+  }
+
+  await sleep(1250);
+  if (state.isEarlyClosed) return;
+  endOfDayProcess();
+}
+
+// 특별 손님 등장 (50% 확률 당첨 시)
 function spawnGuest() {
   const pool = gameData.guests;
   if (state.usedGuestIndices.size >= pool.length) {
@@ -592,7 +664,7 @@ function renderGuestChoices(guest) {
   scrollLogToBottom();
 }
 
-// 손님 응대 처리 -> 오후 일상 로그 2~3개 -> 하루 마감 (Phase 3)
+// 손님 응대 처리 -> 오후 일상 로그 2~3개 -> 하루 마감
 async function handleGuestResponse(guest, choice) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -625,11 +697,11 @@ async function handleGuestResponse(guest, choice) {
   addLog(formatText(resText), { badges });
   updateTopBar();
 
-  // 오후 일상 로그 2~3개 천천히 출력
   const afternoonCount = randInt(2, 3);
   const afternoonDailies = getUniqueDailyLogs(afternoonCount);
   for (const item of afternoonDailies) {
     await sleep(1100);
+    if (state.isEarlyClosed) return;
     const bonusBadge = applyStatEffect(item.statEffect);
     if (bonusBadge) updateTopBar();
     addLog(item.text, {
@@ -639,10 +711,11 @@ async function handleGuestResponse(guest, choice) {
   }
 
   await sleep(1250);
+  if (state.isEarlyClosed) return;
   endOfDayProcess();
 }
 
-// 하루 마감 처리 (원두/찻잎/책 0~7% 랜덤 소진, 분위기 5~10% 감소 + 하단 뱃지 출력)
+// 하루 마감 처리
 function endOfDayProcess() {
   state.stats.moodSum += state.mood;
 
@@ -693,7 +766,6 @@ function endOfDayProcess() {
   scrollLogToBottom();
 }
 
-// 마무리 버튼 클릭 분기 (일반 다음 날 / 20일차 결산 / 30일차 최종 엔딩)
 function onFinishDayClick() {
   if (state.day === 20 && state.maxDay === 20) {
     startTwentyDayReview();
@@ -703,6 +775,44 @@ function onFinishDayClick() {
     state.day++;
     startDay(false);
   }
+}
+
+// ================= 중간 끝내기 (조기 폐업) 이벤트 =================
+const earlyCloseBtn = document.getElementById('early-close-btn');
+if (earlyCloseBtn) {
+  earlyCloseBtn.addEventListener('click', () => {
+    document.getElementById('close-confirm-modal').classList.remove('hidden');
+  });
+}
+
+const cancelEarlyCloseBtn = document.getElementById('cancel-early-close-btn');
+if (cancelEarlyCloseBtn) {
+  cancelEarlyCloseBtn.addEventListener('click', () => {
+    document.getElementById('close-confirm-modal').classList.add('hidden');
+  });
+}
+
+const confirmEarlyCloseBtn = document.getElementById('confirm-early-close-btn');
+if (confirmEarlyCloseBtn) {
+  confirmEarlyCloseBtn.addEventListener('click', async () => {
+    document.getElementById('close-confirm-modal').classList.add('hidden');
+    state.isEarlyClosed = true;
+
+    document.getElementById('action-area').innerHTML = '';
+    document.getElementById('scrap-bar').classList.add('hidden');
+
+    const earlyCloseMsg = `카페가 부득이한 사정으로 문을 일찍 닫았습니다. ${state.ownerTitle}은 이에 대해 많이 아쉬움을 드러냈습니다.`;
+    addLog(`── 조기 폐업 ──`, { isDivider: true });
+    const closedLogObj = addLog(earlyCloseMsg, { isGuest: true });
+
+    if (closedLogObj && state.notes.length < state.maxNotes) {
+      state.notes.push({ ...closedLogObj });
+      renderNotes();
+    }
+
+    await sleep(1600);
+    startBookEnding();
+  });
 }
 
 // 20일차 중간 결산 시퀀스
@@ -812,10 +922,14 @@ async function startBookEnding() {
 function buildBookPages() {
   const pages = [];
 
+  const subRecordLabel = state.isEarlyClosed
+    ? `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 짧은 기록`
+    : `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 기록`;
+
   pages.push({
     type: 'cover',
     title: `${state.rawName}의 북카페 에세이`,
-    subtitle: `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 기록`,
+    subtitle: subRecordLabel,
     author: `지은이 : ${state.ownerTitle}`
   });
 
@@ -833,10 +947,14 @@ function buildBookPages() {
     });
   });
 
+  const epilogueText = state.isEarlyClosed
+    ? `카페가 부득이한 사정으로 문을 일찍 닫았습니다. ${state.ownerTitle}은 이에 대해 많이 아쉬움을 드러냈습니다. 비록 짧은 시간이었지만, 이곳에 머물렀던 따뜻한 온기는 책 속의 문장으로 오래도록 남을 것입니다.`
+    : `${state.day}일 동안 작은 북카페의 불을 밝혀준 ${state.ownerTitle}, 오늘도 고생 많으셨습니다. 당신의 내일에도 따뜻한 책 한 권의 여유가 함께하길 바랍니다.`;
+
   pages.push({
     type: 'epilogue',
     feeling: state.endingFeeling || '😊 행복했어요',
-    text: `${state.day}일 동안 작은 북카페의 불을 밝혀준 ${state.ownerTitle}, 오늘도 고생 많으셨습니다. 당신의 내일에도 따뜻한 책 한 권의 여유가 함께하길 바랍니다.`
+    text: epilogueText
   });
 
   state.bookPages = pages;
@@ -849,7 +967,7 @@ function renderBookPage() {
 
   if (page.type === 'cover') {
     container.innerHTML = `
-      <div class="book-cover-tag">작은 북카페 기록집</div>
+      <div class="book-cover-tag">${state.isEarlyClosed ? '작은 북카페의 짧은 기록집' : '작은 북카페 기록집'}</div>
       <h1 class="book-cover-title">《${page.title}》</h1>
       <p class="book-cover-sub">${page.subtitle}</p>
       <div class="book-cover-author">${page.author}</div>
@@ -865,7 +983,7 @@ function renderBookPage() {
     container.innerHTML = `
       <div class="book-epilogue-title">작가의 말</div>
       <p class="book-epilogue-text">${page.text}</p>
-      <button type="button" id="restart-game-btn" class="btn-restart">🌱 북카페 새로 열기</button>
+      <button type="button" id="restart-game-btn" class="btn-restart" data-html2canvas-ignore="true">🌱 북카페 새로 열기</button>
     `;
     document.getElementById('page-indicator').textContent = '마지막 페이지';
 
@@ -895,6 +1013,52 @@ document.getElementById('next-page-btn').addEventListener('click', () => {
     renderBookPage();
   }
 });
+
+// 현재 펼쳐진 책 페이지를 PNG 이미지로 저장
+const savePageImgBtn = document.getElementById('save-page-img-btn');
+if (savePageImgBtn) {
+  savePageImgBtn.addEventListener('click', async () => {
+    const bookPageEl = document.getElementById('book-page');
+    if (!bookPageEl || typeof html2canvas === 'undefined') {
+      alert('이미지 저장 기능을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');
+      return;
+    }
+
+    const originalText = savePageImgBtn.textContent;
+    savePageImgBtn.disabled = true;
+    savePageImgBtn.textContent = '⏳ 이미지 만드는 중...';
+
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      const canvas = await html2canvas(bookPageEl, {
+        scale: 2,
+        backgroundColor: '#FCF9F2',
+        useCORS: true
+      });
+
+      const page = state.bookPages[state.currentPageIdx];
+      const pageSuffix = page.type === 'cover'
+        ? '표지'
+        : page.type === 'epilogue'
+          ? '작가의말'
+          : `${page.pageNum}페이지`;
+
+      const link = document.createElement('a');
+      link.download = `${state.rawName}_북카페에세이_${pageSuffix}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (err) {
+      console.error('이미지 저장 실패:', err);
+      alert('이미지 저장 중 문제가 발생했습니다.');
+    } finally {
+      savePageImgBtn.disabled = false;
+      savePageImgBtn.textContent = originalText;
+    }
+  });
+}
 
 // 앱 시작
 initApp();
