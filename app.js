@@ -176,9 +176,9 @@ function rollOpeningBackground() {
 
 function updateOpeningPreview() {
   const inputVal = document.getElementById('owner-name-input').value.trim();
-  const displayName = inputVal || '신희수';
+  const namePart = inputVal ? ` ${inputVal}` : ' (     )';
   document.getElementById('random-setting-text').textContent =
-    `'${state.town}의 ${state.cafeType} 북카페, ${state.ownerPersonality} ${displayName}.'`;
+    `'${state.town}의 ${state.cafeType} 북카페, ${state.ownerPersonality}${namePart}.'`;
 }
 
 document.getElementById('owner-name-input').addEventListener('input', updateOpeningPreview);
@@ -196,8 +196,8 @@ document.getElementById('reroll-btn').addEventListener('click', () => {
 // 게임 시작
 document.getElementById('start-game-btn').addEventListener('click', () => {
   const inputVal = document.getElementById('owner-name-input').value.trim();
-  state.rawName = inputVal || '신희수';
-  state.ownerTitle = `${state.rawName} 사장님`;
+  state.rawName = inputVal || '초보';
+  state.ownerTitle = inputVal ? `${inputVal} 사장님` : '초보 사장님';
 
   state.coffee = 20;
   state.tea = 20;
