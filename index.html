@@ -51,7 +51,10 @@
           📅 <span id="day-display">1일차</span> / <span id="max-day-display">20일</span>
           <span id="weather-badge" class="weather-tag">☀️ 맑음</span>
         </div>
-        <button type="button" id="mobile-note-toggle" class="mobile-only-btn">📒 노트 (<span id="mobile-note-count">0</span>)</button>
+        <div class="mobile-header-actions">
+          <button type="button" id="mobile-help-btn" class="help-circle-btn mobile-only-help" title="게임 방법 안내" aria-label="게임 방법 안내">?</button>
+          <button type="button" id="mobile-note-toggle" class="mobile-only-btn">📒 노트 (<span id="mobile-note-count">0</span>)</button>
+        </div>
       </div>
 
       <div class="gauges-container">
@@ -72,6 +75,8 @@
           <div class="gauge-track"><div id="bar-mood" class="gauge-fill mood" style="width: 70%;"></div></div>
         </div>
       </div>
+
+      <button type="button" id="pc-help-btn" class="help-circle-btn pc-only-help" title="게임 방법 안내" aria-label="게임 방법 안내">?</button>
     </header>
 
     <!-- 3단 본문 영역 -->
@@ -150,6 +155,49 @@
     </div>
   </div>
 
+  <!-- 게임 방법 안내 모달 -->
+  <div id="help-modal" class="modal-backdrop hidden">
+    <div class="modal-card help-modal-card">
+      <div class="help-modal-header">
+        <h3>📖 작은 북카페 운영 안내서</h3>
+        <button type="button" id="close-help-x-btn" class="help-close-x" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="help-modal-body">
+        <div class="help-section">
+          <h4>☕ 1. 하루의 운영 흐름</h4>
+          <ul>
+            <li><strong>아침 준비:</strong> 매일 아침 <strong>원두 갈기(+30%)</strong>, <strong>찻잎 준비(+30%)</strong>, <strong>새 책 주문(다음 날 +30%)</strong>, <strong>청소(분위기 +25%)</strong> 중 하나를 선택합니다.</li>
+            <li><strong>오후 시간:</strong> 50% 확률로 특별한 손님이 찾아오거나, 손님 없이 조용하고 평화로운 오후를 보냅니다.</li>
+            <li><strong>하루 마감:</strong> 밤이 되면 하루 동안 쓰인 원두·찻잎·책(0~7%)과 분위기(5~10%)가 자연스럽게 줄어듭니다.</li>
+          </ul>
+        </div>
+
+        <div class="help-section">
+          <h4>🔔 2. 손님 응대와 단골 이야기</h4>
+          <ul>
+            <li>손님의 사연 속 힌트(카페인 민감, 독서 필요, 위로 필요 등)에 맞춰 <strong>💖 찰떡 메뉴</strong>를 건네면 <strong>분위기 +10%</strong> 보너스를 얻습니다.</li>
+            <li>반대로 상황에 맞지 않는 <strong>💔 엇갈린 선택</strong>을 하면 메뉴만 소모되고 분위기가 떨어집니다.</li>
+            <li>특정 손님에게 찰떡 응대를 해주면 <strong>2~3일 뒤 재방문</strong>하며 이어지는 후속 이야기와 특별한 선물을 만날 수 있습니다.</li>
+          </ul>
+        </div>
+
+        <div class="help-section">
+          <h4>✍️ 3. 사장님의 노트와 엔딩 책 출간</h4>
+          <ul>
+            <li>진행 일지에서 마음에 드는 문장을 클릭한 뒤 <strong>[✍️ 노트에 적기]</strong>를 누르면 최대 10개까지 스크랩됩니다.</li>
+            <li><strong>20일차</strong>(또는 연장 시 30일차)가 끝나면 노트에 모아둔 문장들이 한 권의 에세이 책으로 엮이며, 각 페이지를 <strong>PNG 이미지로 저장</strong>할 수 있습니다.</li>
+            <li>언제든 좌측 하단 <strong>[🚪 북카페 문 닫기]</strong>로 조기 마무리할 수도 있습니다.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="confirm-help-close-btn" class="btn-primary help-confirm-btn">알겠어요, 카페로 돌아가기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 3. 책 집필 로딩 오버레이 -->
   <div id="writing-screen" class="screen">
     <div class="writing-box">
@@ -178,6 +226,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
