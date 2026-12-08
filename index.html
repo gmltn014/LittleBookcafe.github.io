@@ -47,8 +47,11 @@
     <!-- 상단 게이지 바 -->
     <header class="top-bar">
       <div class="day-badge">
-        📅 <span id="day-display">1일차</span> / <span id="max-day-display">20일</span>
-        <span id="weather-badge" class="weather-tag">☀️ 맑음</span>
+        <div>
+          📅 <span id="day-display">1일차</span> / <span id="max-day-display">20일</span>
+          <span id="weather-badge" class="weather-tag">☀️ 맑음</span>
+        </div>
+        <button type="button" id="mobile-note-toggle" class="mobile-only-btn">📒 노트 (<span id="mobile-note-count">0</span>)</button>
       </div>
 
       <div class="gauges-container">
@@ -117,10 +120,13 @@
       </section>
 
       <!-- 우측: 사장님의 노트 -->
-      <aside class="panel right-panel">
+      <aside class="panel right-panel" id="right-panel">
         <div class="panel-header">
           <h3>📒 사장님의 노트</h3>
-          <span id="note-counter" class="note-counter">0 / 10</span>
+          <div>
+            <span id="note-counter" class="note-counter">0 / 10</span>
+            <button type="button" id="mobile-note-close" class="mobile-only-btn">닫기 ✕</button>
+          </div>
         </div>
         <p class="note-desc">여기에 적은 문장들이 모여 마지막에 한 권의 책이 됩니다.</p>
         <ul id="note-list" class="note-list"></ul>
