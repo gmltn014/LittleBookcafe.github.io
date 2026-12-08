@@ -96,12 +96,31 @@ const state = {
 
   bookArrivingTomorrow: false,
 
-  stats: { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 },
+  stats: {
+    coffee: 0,
+    tea: 0,
+    book: 0,
+    talk: 0,
+    pass: 0,
+    bestCount: 0,
+    morningCoffee: 0,
+    morningTea: 0,
+    morningBook: 0,
+    morningClean: 0,
+    coffeeSum: 0,
+    teaSum: 0,
+    bookSum: 0,
+    moodSum: 0,
+    recordedDays: 0
+  },
   guestStreak: 0,
   peaceStreak: 0,
   usedDailyIndices: new Set(),
   usedPeaceIndices: new Set(),
-  usedGuestIndices: new Set(),
+  usedStandaloneGuestIndices: new Set(),
+
+  seriesProgress: {},
+  scheduledGuests: [],
 
   logs: [],
   selectedLogId: null,
@@ -229,16 +248,34 @@ document.getElementById('start-game-btn').addEventListener('click', () => {
   state.maxDay = 20;
   state.isEarlyClosed = false;
   state.bookArrivingTomorrow = false;
-  state.stats = { coffee: 0, tea: 0, book: 0, talk: 0, pass: 0, moodSum: 0 };
+  state.stats = {
+    coffee: 0,
+    tea: 0,
+    book: 0,
+    talk: 0,
+    pass: 0,
+    bestCount: 0,
+    morningCoffee: 0,
+    morningTea: 0,
+    morningBook: 0,
+    morningClean: 0,
+    coffeeSum: 0,
+    teaSum: 0,
+    bookSum: 0,
+    moodSum: 0,
+    recordedDays: 0
+  };
   state.guestStreak = 0;
   state.peaceStreak = 0;
   state.usedDailyIndices.clear();
   state.usedPeaceIndices.clear();
-  state.usedGuestIndices.clear();
+  state.usedStandaloneGuestIndices.clear();
+  state.seriesProgress = {};
+  state.scheduledGuests = [];
   state.logs = [];
   state.notes = [];
   state.selectedLogId = null;
-
+  
   document.getElementById('cafe-title').textContent = `${state.ownerTitle}의 북카페`;
   document.getElementById('cafe-subtitle').textContent = `${state.town}의 ${state.cafeType} 북카페`;
   document.getElementById('info-owner').textContent = state.ownerPersonality;
@@ -518,6 +555,7 @@ async function handleMorningAction(type) {
 
   if (type === 'coffee') {
     state.coffee = clamp(state.coffee + 30);
+    state.stats.morningCoffee++;
     const pool = gameData.morningLogs.filter(m => m.action_type === 'coffee');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
     addLog(`${state.ownerTitle}이 원두를 갈았습니다. ${flavor}`, {
@@ -525,6 +563,7 @@ async function handleMorningAction(type) {
     });
   } else if (type === 'tea') {
     state.tea = clamp(state.tea + 30);
+    state.stats.morningTea++;
     const pool = gameData.morningLogs.filter(m => m.action_type === 'tea');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
     addLog(`${state.ownerTitle}이 오늘의 찻잎을 준비했습니다. ${flavor}`, {
@@ -532,16 +571,18 @@ async function handleMorningAction(type) {
     });
   } else if (type === 'book') {
     state.bookArrivingTomorrow = true;
+    state.stats.morningBook++;
     addLog(`${state.ownerTitle}이 손님들에게 권할 새 책들을 온라인 서점에 주문했습니다. 내일 아침에 도착할 거예요.`);
   } else if (type === 'clean') {
     state.mood = clamp(state.mood + 25);
+    state.stats.morningClean++;
     const pool = gameData.morningLogs.filter(m => m.action_type === 'clean');
     const flavor = pool.length ? randItem(pool).flavor_text : '';
     addLog(`${state.ownerTitle}이 북카페 구석구석을 정돈했습니다. ${flavor}`, {
       badges: [{ type: 'gain', text: '✨ 분위기 +25%' }]
     });
   }
-
+  
   updateTopBar();
 
   const morningDailies = getUniqueDailyLogs(2);
@@ -662,7 +703,7 @@ function renderGuestChoices(guest) {
   scrollLogToBottom();
 }
 
-// 손님 응대 처리 -> 오후 일상 로그 2~3개 -> 하루 마감
+// 손님 응대 처리 (상성 판정 + 연작 다음 단계 예약 + 오후 일상 로그 2~3개)
 async function handleGuestResponse(guest, choice) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -692,7 +733,54 @@ async function handleGuestResponse(guest, choice) {
     resText = guest.pass_res;
   }
 
-  addLog(formatText(resText), { badges });
+  const bestChoice = cleanStr(guest.best_choice);
+  const mismatchChoice = cleanStr(guest.mismatch_choice);
+  const seriesId = cleanStr(guest.series_id) || 'none';
+  const currentStep = Number(guest.step) || 1;
+  const rewardEffect = cleanStr(guest.reward_effect);
+
+  let isBest = bestChoice && bestChoice !== 'none' && choice === bestChoice;
+  let isMismatch = mismatchChoice && mismatchChoice !== 'none' && choice === mismatchChoice;
+
+  if (isBest) {
+    state.stats.bestCount++;
+    state.mood = clamp(state.mood + 10);
+    badges.push({ type: 'gain', text: '💖 찰떡 응대 · 분위기 +10%' });
+
+    const rewardBadge = applyStatEffect(rewardEffect);
+    if (rewardBadge) {
+      badges.push(rewardBadge);
+    }
+
+    if (seriesId !== 'none') {
+      const nextStep = currentStep + 1;
+      const hasNext = gameData.guests.some(
+        g => cleanStr(g.series_id) === seriesId && Number(g.step) === nextStep
+      );
+      state.seriesProgress[seriesId] = hasNext ? 'in_progress' : 'completed';
+
+      if (hasNext && state.day < state.maxDay) {
+        const dueDay = Math.min(state.maxDay, state.day + randInt(2, 3));
+        state.scheduledGuests.push({ seriesId, step: nextStep, dueDay });
+      }
+    }
+  } else if (isMismatch) {
+    state.mood = clamp(state.mood - 10);
+    badges.push({ type: 'loss', text: '💔 엇갈린 응대 · 분위기 -10%' });
+
+    if (seriesId !== 'none') {
+      state.seriesProgress[seriesId] = 'ended';
+    }
+  } else {
+    if (seriesId !== 'none' && currentStep > 1) {
+      state.seriesProgress[seriesId] = 'ended';
+    }
+  }
+
+  addLog(formatText(resText), {
+    isBonus: isBest,
+    badges
+  });
   updateTopBar();
 
   const afternoonCount = randInt(2, 3);
@@ -716,6 +804,10 @@ async function handleGuestResponse(guest, choice) {
 // 하루 마감 처리
 function endOfDayProcess() {
   state.stats.moodSum += state.mood;
+  state.stats.coffeeSum += state.coffee;
+  state.stats.teaSum += state.tea;
+  state.stats.bookSum += state.book;
+  state.stats.recordedDays++;
 
   const prevCoffee = state.coffee;
   const prevTea = state.tea;
@@ -900,7 +992,7 @@ async function handleTwentyDayFeeling(label, logPhrase) {
   scrollLogToBottom();
 }
 
-// 최종 엔딩 책 출간 연출
+// 최종 엔딩 연출 -> 결산 리포트 화면 먼저 표시 -> 버튼 클릭 시 책 뷰어로 이동
 async function startBookEnding() {
   document.getElementById('action-area').innerHTML = '';
   addLog(`${state.ownerTitle}은 노트에 적었던 순간들로 책을 쓰기로 했어요. 책을 쓰고 있으니 잠시만 기다려주세요.`);
@@ -910,11 +1002,158 @@ async function startBookEnding() {
     `${state.ownerTitle}이 책을 쓰고 있으니 잠시만 기다려주세요...`;
   switchScreen('writing-screen');
 
-  await sleep(2400);
-  buildBookPages();
-  state.currentPageIdx = 0;
-  renderBookPage();
-  switchScreen('book-screen');
+  await sleep(2200);
+  renderMonthlyReport();
+  switchScreen('report-screen');
+  document.getElementById('report-screen').scrollTop = 0;
+}
+
+// MBTI 스타일 사장님 유형 판정 및 리포트 렌더링
+function renderMonthlyReport() {
+  const s = state.stats;
+  const days = Math.max(1, s.recordedDays);
+
+  // 만약 1일차 중간에 바로 조기 폐업해 마감 기록이 0일이면 현재 자원치를 기준으로 계산
+  const avgCoffee = s.recordedDays > 0 ? Math.round(s.coffeeSum / days) : state.coffee;
+  const avgTea = s.recordedDays > 0 ? Math.round(s.teaSum / days) : state.tea;
+  const avgBook = s.recordedDays > 0 ? Math.round(s.bookSum / days) : state.book;
+  const avgMood = s.recordedDays > 0 ? Math.round(s.moodSum / days) : state.mood;
+
+  const totalGuests = s.coffee + s.tea + s.book + s.talk + s.pass;
+
+  // 성향 점수 계산 (아침 준비 + 손님 응대 + 평균 게이지 가중치)
+  const scores = [
+    {
+      key: 'coffee',
+      score: s.morningCoffee * 3 + s.coffee * 4 + avgCoffee * 0.2,
+      emoji: '☕',
+      code: 'TYPE · BARI-C',
+      name: '장인정신 바리스타형',
+      desc: `매일 아침 고소한 원두를 갈며 하루를 연 ${state.ownerTitle}! 진한 커피 향으로 손님들의 피로를 녹여주는 데 누구보다 진심이었던 원두 장인입니다.`
+    },
+    {
+      key: 'tea',
+      score: s.morningTea * 3 + s.tea * 4 + avgTea * 0.2,
+      emoji: '🍵',
+      code: 'TYPE · TEAS-T',
+      name: '사색하는 다도 명인형',
+      desc: `따뜻한 찻잎을 정성스레 우려내며 지친 마음을 어루만져 준 ${state.ownerTitle}! 급하지 않은 온기로 손님들에게 깊은 쉼표를 선물한 섬세한 치유가입니다.`
+    },
+    {
+      key: 'book',
+      score: s.morningBook * 3 + s.book * 4 + avgBook * 0.2,
+      emoji: '📚',
+      code: 'TYPE · BOOK-R',
+      name: '낭만 가득 서점지기형',
+      desc: `서가에 새 책을 채우고 손님의 사연에 딱 맞는 한 권을 건네준 ${state.ownerTitle}! 북카페를 이야기가 살아 숨 쉬는 작은 도서관으로 만든 큐레이터입니다.`
+    },
+    {
+      key: 'talk',
+      score: s.morningClean * 2 + s.talk * 4.5 + avgMood * 0.25,
+      emoji: '💬',
+      code: 'TYPE · TALK-H',
+      name: '다정한 골목 상담가형',
+      desc: `카페의 아늑한 분위기를 지키고 다정한 안부 인사를 건넨 ${state.ownerTitle}! 음료 한 잔보다 따뜻한 말 한마디로 동네 사랑방을 만든 공감 능력자입니다.`
+    }
+  ];
+
+  scores.sort((a, b) => b.score - a.score);
+  let winner = scores[0];
+
+  // 조용히 배웅하기 비중이 높거나 모든 점수가 비슷하면 균형형 부여
+  if (s.pass >= 3 && s.pass >= s.coffee && s.pass >= s.tea && s.pass >= s.book && s.pass >= s.talk) {
+    winner = {
+      emoji: '🌿',
+      code: 'TYPE · FREE-P',
+      name: '여백을 지키는 감성 산책자형',
+      desc: `무리하게 다가가지 않고 손님이 조용히 머물다 갈 수 있도록 배려한 ${state.ownerTitle}! 북카페만의 고요하고 평화로운 공기를 지켜낸 균형 감각의 소유자입니다.`
+    };
+  }
+
+  // 헤더 및 유형 카드 채우기
+  document.getElementById('report-main-title').textContent =
+    `${state.ownerTitle}의 ${state.day}일간 북카페 결산`;
+  document.getElementById('owner-type-emoji').textContent = winner.emoji;
+  document.getElementById('owner-type-code').textContent = winner.code;
+  document.getElementById('owner-type-name').textContent = winner.name;
+  document.getElementById('owner-type-desc').textContent = winner.desc;
+
+  // 요약 4칸
+  document.getElementById('rep-total-days').textContent = `${state.day}일`;
+  document.getElementById('rep-total-guests').textContent = `${totalGuests}명`;
+  document.getElementById('rep-best-count').textContent = `${s.bestCount}회`;
+  document.getElementById('rep-note-count').textContent = `${state.notes.length}개`;
+
+  // 1) 손님 선택지 막대 그래프
+  const choiceData = [
+    { label: '☕ 커피 내어주기', count: s.coffee, cls: 'coffee' },
+    { label: '🍵 차 우려주기', count: s.tea, cls: 'tea' },
+    { label: '📚 책 건네주기', count: s.book, cls: 'book' },
+    { label: '💬 다정하게 말 건네기', count: s.talk, cls: 'mood' },
+    { label: '🚪 조용히 배웅하기', count: s.pass, cls: 'pass' }
+  ];
+  const maxChoice = Math.max(1, ...choiceData.map(c => c.count));
+  const topChoice = [...choiceData].sort((a, b) => b.count - a.count)[0];
+
+  document.getElementById('rep-choice-comment').textContent = totalGuests === 0
+    ? '특별 손님 없이 아주 조용하고 평화로운 나날을 보내셨네요.'
+    : `가장 자주 선택한 응대는 '${topChoice.label}'(총 ${topChoice.count}회)였습니다.`;
+
+  const choiceChartEl = document.getElementById('rep-choice-chart');
+  choiceChartEl.innerHTML = '';
+  choiceData.forEach(item => {
+    const pct = Math.round((item.count / maxChoice) * 100);
+    choiceChartEl.innerHTML += `
+      <div class="chart-row">
+        <div class="chart-row-top">
+          <span>${item.label}</span>
+          <span>${item.count}회</span>
+        </div>
+        <div class="chart-track">
+          <div class="chart-fill ${item.cls}" style="width: ${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  });
+
+  // 2) 평균 자원 게이지 막대 그래프
+  const resourceData = [
+    { label: '☕ 원두 평균 보유량', val: avgCoffee, cls: 'coffee' },
+    { label: '🍵 찻잎 평균 보유량', val: avgTea, cls: 'tea' },
+    { label: '📚 책 평균 보유량', val: avgBook, cls: 'book' },
+    { label: '✨ 카페 분위기 평균', val: avgMood, cls: 'mood' }
+  ];
+  const topRes = [...resourceData].sort((a, b) => b.val - a.val)[0];
+
+  document.getElementById('rep-resource-comment').textContent =
+    `운영 기간 동안 '${topRes.label}'(평균 ${topRes.val}%)을 가장 넉넉하고 세심하게 관리하셨어요.`;
+
+  const resChartEl = document.getElementById('rep-resource-chart');
+  resChartEl.innerHTML = '';
+  resourceData.forEach(item => {
+    resChartEl.innerHTML += `
+      <div class="chart-row">
+        <div class="chart-row-top">
+          <span>${item.label}</span>
+          <span>평균 ${item.val}%</span>
+        </div>
+        <div class="chart-track">
+          <div class="chart-fill ${item.cls}" style="width: ${item.val}%;"></div>
+        </div>
+      </div>
+    `;
+  });
+}
+
+// 리포트 하단 '완성된 에세이 책 확인하기' 버튼 클릭 -> 책 뷰어로 이동
+const goToBookBtn = document.getElementById('go-to-book-btn');
+if (goToBookBtn) {
+  goToBookBtn.addEventListener('click', () => {
+    buildBookPages();
+    state.currentPageIdx = 0;
+    renderBookPage();
+    switchScreen('book-screen');
+  });
 }
 
 // 스크랩 개수에 따른 책 분류(단편 / 에세이 / 장편) 및 안내 문구 반환
