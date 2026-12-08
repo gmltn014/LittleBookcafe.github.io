@@ -106,7 +106,6 @@ const state = {
   logs: [],
   selectedLogId: null,
   notes: [],
-  maxNotes: 10,
 
   endingFeeling: '',
   bookPages: [],
@@ -348,10 +347,6 @@ document.getElementById('add-note-btn').addEventListener('click', () => {
     alert('이미 노트에 적힌 문장입니다.');
     return;
   }
-  if (state.notes.length >= state.maxNotes) {
-    alert(`노트에는 최대 ${state.maxNotes}개의 문장만 담을 수 있어요. 기존 문장을 지우고 다시 적어보세요.`);
-    return;
-  }
 
   state.notes.push({ ...targetLog });
   const logEl = document.querySelector(`.log-item[data-log-id="${targetLog.id}"]`);
@@ -368,9 +363,10 @@ document.getElementById('add-note-btn').addEventListener('click', () => {
 function renderNotes() {
   const list = document.getElementById('note-list');
   list.innerHTML = '';
-  document.getElementById('note-counter').textContent = `${state.notes.length} / ${state.maxNotes}`;
-  
-  const mCount = document.getElementById('mobile-note-count'); if (mCount) mCount.textContent = state.notes.length;
+  document.getElementById('note-counter').textContent = `${state.notes.length}개 기록됨`;
+
+  const mCount = document.getElementById('mobile-note-count');
+  if (mCount) mCount.textContent = state.notes.length;
 
   state.notes.forEach((note, idx) => {
     const li = document.createElement('li');
@@ -921,24 +917,50 @@ async function startBookEnding() {
   switchScreen('book-screen');
 }
 
+// 스크랩 개수에 따른 책 분류(단편 / 에세이 / 장편) 및 안내 문구 반환
+function getBookEditionInfo(noteCount) {
+  if (noteCount <= 10) {
+    return {
+      genreLabel: '단편 에세이',
+      coverTag: state.isEarlyClosed ? '작은 북카페 단편 기록집' : '작은 북카페 단편 에세이',
+      comment: '마음에 드는 순간들이 적었지만, 그만큼 섬세한 한 달을 보내셨네요. 하나하나 신중히 골라낸 이 문장들이 오래도록 맑은 여운으로 남을 거예요.'
+    };
+  }
+  if (noteCount <= 20) {
+    return {
+      genreLabel: '에세이',
+      coverTag: state.isEarlyClosed ? '작은 북카페의 짧은 기록집' : '작은 북카페 에세이',
+      comment: '좋은 순간들을 꾸준히 적으셨네요. 평범한 하루하루 속에서 빛나는 장면을 놓치지 않고 담아낸 다정한 시선이 책 전체에 따뜻하게 배어 있습니다.'
+    };
+  }
+  return {
+    genreLabel: '장편 에세이',
+    coverTag: state.isEarlyClosed ? '작은 북카페 장편 기록집' : '작은 북카페 장편 에세이',
+    comment: '모든 순간들이 행복하셨나 봐요. 넘치도록 가득 채워진 이 두툼한 페이지들처럼, 북카페에서 보낸 나날의 온기가 앞으로의 시간도 환하게 밝혀줄 것입니다.'
+  };
+}
+
 function buildBookPages() {
   const pages = [];
-
-  const subRecordLabel = state.isEarlyClosed
-    ? `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 짧은 기록`
-    : `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 기록`;
-
-  pages.push({
-    type: 'cover',
-    title: `${state.rawName}의 북카페 에세이`,
-    subtitle: subRecordLabel,
-    author: `지은이 : ${state.ownerTitle}`
-  });
 
   let chapters = state.notes;
   if (chapters.length === 0) {
     chapters = state.logs.slice(0, 3);
   }
+
+  const edition = getBookEditionInfo(state.notes.length);
+
+  const subRecordLabel = state.isEarlyClosed
+    ? `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 짧은 기록 (${chapters.length}편 수록)`
+    : `${state.town}의 ${state.cafeType} 북카페에서 보낸 ${state.day}일의 기록 (${chapters.length}편 수록)`;
+
+  pages.push({
+    type: 'cover',
+    coverTag: edition.coverTag,
+    title: `${state.rawName}의 북카페 ${edition.genreLabel}`,
+    subtitle: subRecordLabel,
+    author: `지은이 : ${state.ownerTitle}`
+  });
 
   chapters.forEach((item, idx) => {
     pages.push({
@@ -950,8 +972,8 @@ function buildBookPages() {
   });
 
   const epilogueText = state.isEarlyClosed
-    ? `카페가 부득이한 사정으로 문을 일찍 닫았습니다. ${state.ownerTitle}은 이에 대해 많이 아쉬움을 드러냈습니다. 비록 짧은 시간이었지만, 이곳에 머물렀던 따뜻한 온기는 책 속의 문장으로 오래도록 남을 것입니다.`
-    : `${state.day}일 동안 작은 북카페의 불을 밝혀준 ${state.ownerTitle}, 오늘도 고생 많으셨습니다. 당신의 내일에도 따뜻한 책 한 권의 여유가 함께하길 바랍니다.`;
+    ? `카페가 부득이한 사정으로 문을 일찍 닫았습니다. ${state.ownerTitle}은 이에 대해 많이 아쉬움을 드러냈습니다. ${edition.comment}`
+    : `${edition.comment} ${state.day}일 동안 작은 북카페의 불을 밝혀준 ${state.ownerTitle}, 오늘도 고생 많으셨습니다.`;
 
   pages.push({
     type: 'epilogue',
@@ -969,7 +991,7 @@ function renderBookPage() {
 
   if (page.type === 'cover') {
     container.innerHTML = `
-      <div class="book-cover-tag">${state.isEarlyClosed ? '작은 북카페의 짧은 기록집' : '작은 북카페 기록집'}</div>
+      <div class="book-cover-tag">${page.coverTag}</div>
       <h1 class="book-cover-title">《${page.title}》</h1>
       <p class="book-cover-sub">${page.subtitle}</p>
       <div class="book-cover-author">${page.author}</div>
@@ -1075,6 +1097,31 @@ if (mobileNoteToggle && rightPanelEl) {
 if (mobileNoteClose && rightPanelEl) {
   mobileNoteClose.addEventListener('click', () => {
     rightPanelEl.classList.remove('open');
+  });
+}
+
+// 게임 방법 안내(?) 모달 열기 및 닫기 (PC & 모바일 공통)
+const helpModalEl = document.getElementById('help-modal');
+const pcHelpBtn = document.getElementById('pc-help-btn');
+const mobileHelpBtn = document.getElementById('mobile-help-btn');
+const closeHelpXBtn = document.getElementById('close-help-x-btn');
+const confirmHelpCloseBtn = document.getElementById('confirm-help-close-btn');
+
+const openHelpModal = () => {
+  if (helpModalEl) helpModalEl.classList.remove('hidden');
+};
+const closeHelpModal = () => {
+  if (helpModalEl) helpModalEl.classList.add('hidden');
+};
+
+if (pcHelpBtn) pcHelpBtn.addEventListener('click', openHelpModal);
+if (mobileHelpBtn) mobileHelpBtn.addEventListener('click', openHelpModal);
+if (closeHelpXBtn) closeHelpXBtn.addEventListener('click', closeHelpModal);
+if (confirmHelpCloseBtn) confirmHelpCloseBtn.addEventListener('click', closeHelpModal);
+
+if (helpModalEl) {
+  helpModalEl.addEventListener('click', (e) => {
+    if (e.target === helpModalEl) closeHelpModal();
   });
 }
 
