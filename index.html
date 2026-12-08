@@ -207,6 +207,65 @@
     </div>
   </div>
 
+  <!-- 3.5. 월간 북카페 운영 결산 리포트 화면 -->
+  <div id="report-screen" class="screen">
+    <div class="report-container">
+      <div class="report-header">
+        <span class="report-badge">BOOK CAFE MONTHLY REPORT</span>
+        <h2 id="report-main-title">스무 날의 북카페 운영 리포트</h2>
+        <p id="report-sub-desc">그동안 카페에 쌓인 작은 숫자들과 사장님의 발자취를 정리했어요.</p>
+      </div>
+
+      <!-- 1) MBTI 스타일 사장님 유형 카드 -->
+      <section class="report-card personality-card">
+        <div class="personality-tag">사장님 유형 진단 결과</div>
+        <div id="owner-type-emoji" class="personality-emoji">☕</div>
+        <div id="owner-type-code" class="personality-code">TYPE · BARI-C</div>
+        <h3 id="owner-type-name" class="personality-name">장인정신 바리스타형</h3>
+        <p id="owner-type-desc" class="personality-desc"></p>
+      </section>
+
+      <!-- 2) 핵심 숫자 요약 4칸 -->
+      <section class="report-summary-grid">
+        <div class="summary-box">
+          <span class="summary-label">총 영업일</span>
+          <strong id="rep-total-days" class="summary-val">20일</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">맞이한 특별 손님</span>
+          <strong id="rep-total-guests" class="summary-val">0명</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">💖 찰떡 응대</span>
+          <strong id="rep-best-count" class="summary-val">0회</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">📒 노트에 담은 문장</span>
+          <strong id="rep-note-count" class="summary-val">0개</strong>
+        </div>
+      </section>
+
+      <!-- 3) 손님 응대 선택지 분포 가로 막대 그래프 -->
+      <section class="report-card">
+        <h3 class="report-section-title">🔔 손님에게 건넨 마음들 (선택지 통계)</h3>
+        <p id="rep-choice-comment" class="report-comment"></p>
+        <div id="rep-choice-chart" class="bar-chart-list"></div>
+      </section>
+
+      <!-- 4) 가장 신경 쓴 자원 게이지 평균 그래프 -->
+      <section class="report-card">
+        <h3 class="report-section-title">📊 가장 공들여 관리한 카페 자원</h3>
+        <p id="rep-resource-comment" class="report-comment"></p>
+        <div id="rep-resource-chart" class="bar-chart-list"></div>
+      </section>
+
+      <!-- 하단 책 확인하기 버튼 -->
+      <div class="report-footer">
+        <button type="button" id="go-to-book-btn" class="btn-primary report-next-btn">📖 완성된 에세이 책 확인하기</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 4. 최종 엔딩 책 뷰어 화면 -->
   <div id="book-screen" class="screen">
     <div class="book-wrapper">
