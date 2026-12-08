@@ -369,6 +369,8 @@ function renderNotes() {
   const list = document.getElementById('note-list');
   list.innerHTML = '';
   document.getElementById('note-counter').textContent = `${state.notes.length} / ${state.maxNotes}`;
+  
+  const mCount = document.getElementById('mobile-note-count'); if (mCount) mCount.textContent = state.notes.length;
 
   state.notes.forEach((note, idx) => {
     const li = document.createElement('li');
@@ -1057,6 +1059,22 @@ if (savePageImgBtn) {
       savePageImgBtn.disabled = false;
       savePageImgBtn.textContent = originalText;
     }
+  });
+}
+
+// 모바일 노트 서랍 토글 및 카운트 동기화
+const mobileNoteToggle = document.getElementById('mobile-note-toggle');
+const mobileNoteClose = document.getElementById('mobile-note-close');
+const rightPanelEl = document.getElementById('right-panel');
+
+if (mobileNoteToggle && rightPanelEl) {
+  mobileNoteToggle.addEventListener('click', () => {
+    rightPanelEl.classList.add('open');
+  });
+}
+if (mobileNoteClose && rightPanelEl) {
+  mobileNoteClose.addEventListener('click', () => {
+    rightPanelEl.classList.remove('open');
   });
 }
 
