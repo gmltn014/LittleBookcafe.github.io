@@ -664,40 +664,59 @@ async function handlePeacefulDay() {
   endOfDayProcess();
 }
 
-// 신규 손님 등장
+// 신규 손님 등장 (안전장치 강화 버전)
 function spawnNewGuest() {
-  const candidates = [];
-  gameData.guests.forEach((g, idx) => {
-    const sId = cleanStr(g.series_id) || 'none';
-    const step = Number(g.step) || 1;
-    if (sId === 'none') {
-      candidates.push({ guest: g, idx, isSeriesStart: false });
-    } else if (step === 1 && !state.seriesProgress[sId]) {
-      candidates.push({ guest: g, idx, isSeriesStart: true });
+  try {
+    if (!gameData || !Array.isArray(gameData.guests) || gameData.guests.length === 0) {
+      console.warn('Guests 데이터가 비어 있어 평화로운 날로 전환합니다.');
+      handlePeacefulDay();
+      return;
     }
-  });
 
-  if (candidates.length === 0) {
+    const candidates = [];
+    gameData.guests.forEach((g, idx) => {
+      if (!g || !g.guest_story) return;
+      const sId = cleanStr(g.series_id) || 'none';
+      const step = Number(g.step) || 1;
+      if (sId === 'none') {
+        candidates.push({ guest: g, idx, isSeriesStart: false });
+      } else if (step === 1 && !state.seriesProgress[sId]) {
+        candidates.push({ guest: g, idx, isSeriesStart: true });
+      }
+    });
+
+    if (candidates.length === 0) {
+      handlePeacefulDay();
+      return;
+    }
+
+    let unused = candidates.filter(c => !state.usedStandaloneGuestIndices.has(c.idx));
+    if (unused.length === 0) {
+      state.usedStandaloneGuestIndices.clear();
+      unused = candidates;
+    }
+
+    const picked = randItem(unused);
+    state.usedStandaloneGuestIndices.add(picked.idx);
+    presentGuest(picked.guest, false);
+  } catch (err) {
+    console.error('손님 등장 처리 중 오류:', err);
+    addLog(`⚠️ 손님 데이터를 불러오는 중 문제가 발생해 조용한 오후로 넘어갑니다. (${err.message})`);
     handlePeacefulDay();
-    return;
   }
-
-  let unused = candidates.filter(c => !state.usedStandaloneGuestIndices.has(c.idx));
-  if (unused.length === 0) {
-    state.usedStandaloneGuestIndices.clear();
-    unused = candidates;
-  }
-
-  const picked = randItem(unused);
-  state.usedStandaloneGuestIndices.add(picked.idx);
-  presentGuest(picked.guest, false);
 }
 
 // 손님 지문 출력 및 선택지 표시
 function presentGuest(guest, isReturningSeries) {
-  const prefix = isReturningSeries ? '🌟 [단골 재방문] ' : '🔔 ';
-  addLog(`${prefix}${formatText(guest.guest_story)}`, { isGuest: true });
-  renderGuestChoices(guest);
+  try {
+    const prefix = isReturningSeries ? '🌟 [단골 재방문] ' : '🔔 ';
+    const storyText = formatText(guest.guest_story || '조용한 손님이 북카페 문을 열고 들어왔습니다.');
+    addLog(`${prefix}${storyText}`, { isGuest: true });
+    renderGuestChoices(guest);
+  } catch (err) {
+    console.error('손님 화면 표시 중 오류:', err);
+    handlePeacefulDay();
+  }
 }
 
 function renderGuestChoices(guest) {
