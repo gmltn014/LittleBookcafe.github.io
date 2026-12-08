@@ -31,12 +31,17 @@ const FALLBACK_DATA = {
   ],
   guests: [
     {
-      guest_story: '지친 표정의 직장인 손님이 창가 자리에 조용히 앉았습니다.',
-      coffee_res: '따뜻한 라떼 한 잔에 손님의 피로가 조금씩 녹아내렸습니다.',
-      tea_res: '{name}이 우려준 캐모마일 차를 마시며 손님이 편안한 숨을 내쉬었습니다.',
-      book_res: '{name}이 건넨 잔잔한 수필집에 손님이 깊이 빠져들었습니다.',
-      talk_res: '{name}의 다정한 안부 인사에 손님이 환하게 미소 지었습니다.',
-      pass_res: '손님은 조용히 창밖 풍경을 바라보다 가볍게 목례하고 나갔습니다.'
+      guest_story: '교복 차림의 학생이 하품을 참으며 구석 자리에 앉았습니다. 시험 전날이라 긴장한 기색이 역력합니다.',
+      coffee_res: '"앗, 저 카페인을 마시면 심장이 너무 뛰어서..." 학생이 난처하게 웃으며 잔을 내려놓았습니다.',
+      tea_res: '따뜻한 루이보스 차를 마시자 학생의 굳어 있던 어깨가 스르르 풀리며 노트를 펼쳤습니다.',
+      book_res: '학생이 책을 잠깐 훑어보더니 시험 범위가 급하다며 조용히 덮었습니다.',
+      talk_res: '{name}의 짧은 격려에 학생이 어색하게 고개를 끄덕였습니다.',
+      pass_res: '학생은 조용히 문제집을 정리하더니 가볍게 인사하고 나갔습니다.',
+      series_id: 'student_exam',
+      step: 1,
+      best_choice: 'tea',
+      mismatch_choice: 'coffee',
+      reward_effect: 'none'
     }
   ],
   closeLogs: [
@@ -136,6 +141,7 @@ const randItem = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const clamp = (val, min = 0, max = 100) => Math.max(min, Math.min(max, val));
 const formatText = (str) => (str || '').replace(/\{name\}/g, state.ownerTitle);
+const cleanStr = (val) => (val === undefined || val === null ? '' : String(val).trim());
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -150,15 +156,18 @@ function scrollLogToBottom() {
   });
 }
 
-// 일상 로그의 stat_effect 적용 및 뱃지 객체 반환
+// stat_effect / reward_effect 적용 및 뱃지 객체 반환
 function applyStatEffect(effectStr) {
-  if (!effectStr || effectStr === 'none') return null;
-  const match = effectStr.match(/^(coffee|tea|book|mood)\+(\d+)$/);
+  const cleaned = cleanStr(effectStr);
+  if (!cleaned || cleaned === 'none') return null;
+  const match = cleaned.match(/^(coffee|tea|book|mood)([+-])(\d+)$/);
   if (!match) return null;
 
   const key = match[1];
-  const amount = parseInt(match[2], 10);
-  state[key] = clamp(state[key] + amount);
+  const sign = match[2];
+  const amount = parseInt(match[3], 10);
+  const delta = sign === '+' ? amount : -amount;
+  state[key] = clamp(state[key] + delta);
 
   const labelMap = {
     coffee: '☕ 원두',
@@ -167,8 +176,8 @@ function applyStatEffect(effectStr) {
     mood: '✨ 분위기'
   };
   return {
-    type: 'gain',
-    text: `${labelMap[key]} +${amount}%`
+    type: sign === '+' ? 'gain' : 'loss',
+    text: `${labelMap[key]} ${sign}${amount}%`
   };
 }
 
@@ -275,7 +284,7 @@ document.getElementById('start-game-btn').addEventListener('click', () => {
   state.logs = [];
   state.notes = [];
   state.selectedLogId = null;
-  
+
   document.getElementById('cafe-title').textContent = `${state.ownerTitle}의 북카페`;
   document.getElementById('cafe-subtitle').textContent = `${state.town}의 ${state.cafeType} 북카페`;
   document.getElementById('info-owner').textContent = state.ownerPersonality;
@@ -442,7 +451,7 @@ function renderNotes() {
 // 중복 없는 랜덤 일상 로그 추출 ('peace' 제외 일반 일상 로그)
 function getUniqueDailyLogs(count) {
   const pool = gameData.dailyLogs.filter(
-    d => (d.mood_tag || '').trim().toLowerCase() !== 'peace'
+    d => cleanStr(d.mood_tag).toLowerCase() !== 'peace'
   );
   if (state.usedDailyIndices.size >= pool.length) {
     state.usedDailyIndices.clear();
@@ -467,7 +476,7 @@ function getUniqueDailyLogs(count) {
 // 평화로운 날 문구 추출 ('peace' 태그 전용)
 function getPeacefulDayMessage() {
   const peacePool = gameData.dailyLogs.filter(
-    d => (d.mood_tag || '').trim().toLowerCase() === 'peace'
+    d => cleanStr(d.mood_tag).toLowerCase() === 'peace'
   );
   if (peacePool.length === 0) {
     return '오늘은 손님들의 발길이 한산해 카페 안이 무척 평화로워요.';
@@ -549,7 +558,7 @@ function renderMorningChoices() {
   scrollLogToBottom();
 }
 
-// 아침 준비 처리 -> 오전 일상 로그 2개 -> 50% 확률 분기 (특별 손님 vs 평화로운 날)
+// 아침 준비 처리 -> 오전 일상 로그 2개 -> 예약 연작 손님 또는 50% 확률 분기
 async function handleMorningAction(type) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -582,7 +591,7 @@ async function handleMorningAction(type) {
       badges: [{ type: 'gain', text: '✨ 분위기 +25%' }]
     });
   }
-  
+
   updateTopBar();
 
   const morningDailies = getUniqueDailyLogs(2);
@@ -600,7 +609,22 @@ async function handleMorningAction(type) {
   await sleep(1200);
   if (state.isEarlyClosed) return;
 
-  // 50% 확률 분기 (단, 같은 패턴이 2일 연속 나오면 3일째는 무조건 반대 이벤트 발생)
+  // 오늘 재방문이 예약된 단골 연작 손님이 있는지 먼저 확인
+  const dueIdx = state.scheduledGuests.findIndex(s => s.dueDay <= state.day);
+  if (dueIdx !== -1) {
+    const scheduled = state.scheduledGuests.splice(dueIdx, 1)[0];
+    const seriesGuest = gameData.guests.find(
+      g => cleanStr(g.series_id) === scheduled.seriesId && Number(g.step) === scheduled.step
+    );
+    if (seriesGuest) {
+      state.guestStreak++;
+      state.peaceStreak = 0;
+      presentGuest(seriesGuest, true);
+      return;
+    }
+  }
+
+  // 예약 손님이 없으면 50% 확률 분기 (최대 2일 연속까지만 같은 패턴 허용)
   let isGuestDay = Math.random() < 0.5;
   if (state.guestStreak >= 2) isGuestDay = false;
   if (state.peaceStreak >= 2) isGuestDay = true;
@@ -608,7 +632,7 @@ async function handleMorningAction(type) {
   if (isGuestDay) {
     state.guestStreak++;
     state.peaceStreak = 0;
-    spawnGuest();
+    spawnNewGuest();
   } else {
     state.peaceStreak++;
     state.guestStreak = 0;
@@ -640,21 +664,39 @@ async function handlePeacefulDay() {
   endOfDayProcess();
 }
 
-// 특별 손님 등장 (50% 확률 당첨 시)
-function spawnGuest() {
-  const pool = gameData.guests;
-  if (state.usedGuestIndices.size >= pool.length) {
-    state.usedGuestIndices.clear();
-  }
-  let idx = Math.floor(Math.random() * pool.length);
-  while (state.usedGuestIndices.has(idx) && pool.length > 1) {
-    idx = Math.floor(Math.random() * pool.length);
-  }
-  state.usedGuestIndices.add(idx);
+// 신규 손님 등장
+function spawnNewGuest() {
+  const candidates = [];
+  gameData.guests.forEach((g, idx) => {
+    const sId = cleanStr(g.series_id) || 'none';
+    const step = Number(g.step) || 1;
+    if (sId === 'none') {
+      candidates.push({ guest: g, idx, isSeriesStart: false });
+    } else if (step === 1 && !state.seriesProgress[sId]) {
+      candidates.push({ guest: g, idx, isSeriesStart: true });
+    }
+  });
 
-  const guest = pool[idx];
-  addLog(`🔔 ${formatText(guest.guest_story)}`, { isGuest: true });
+  if (candidates.length === 0) {
+    handlePeacefulDay();
+    return;
+  }
 
+  let unused = candidates.filter(c => !state.usedStandaloneGuestIndices.has(c.idx));
+  if (unused.length === 0) {
+    state.usedStandaloneGuestIndices.clear();
+    unused = candidates;
+  }
+
+  const picked = randItem(unused);
+  state.usedStandaloneGuestIndices.add(picked.idx);
+  presentGuest(picked.guest, false);
+}
+
+// 손님 지문 출력 및 선택지 표시
+function presentGuest(guest, isReturningSeries) {
+  const prefix = isReturningSeries ? '🌟 [단골 재방문] ' : '🔔 ';
+  addLog(`${prefix}${formatText(guest.guest_story)}`, { isGuest: true });
   renderGuestChoices(guest);
 }
 
@@ -703,7 +745,7 @@ function renderGuestChoices(guest) {
   scrollLogToBottom();
 }
 
-// 손님 응대 처리 (상성 판정 + 연작 다음 단계 예약 + 오후 일상 로그 2~3개)
+// 손님 응대 처리
 async function handleGuestResponse(guest, choice) {
   document.getElementById('action-area').innerHTML = '';
 
@@ -895,7 +937,7 @@ if (confirmEarlyCloseBtn) {
     addLog(`── 조기 폐업 ──`, { isDivider: true });
     const closedLogObj = addLog(earlyCloseMsg, { isGuest: true });
 
-    if (closedLogObj && state.notes.length < state.maxNotes) {
+    if (closedLogObj) {
       state.notes.push({ ...closedLogObj });
       renderNotes();
     }
@@ -1005,7 +1047,8 @@ async function startBookEnding() {
   await sleep(2200);
   renderMonthlyReport();
   switchScreen('report-screen');
-  document.getElementById('report-screen').scrollTop = 0;
+  const reportScreen = document.getElementById('report-screen');
+  if (reportScreen) reportScreen.scrollTop = 0;
 }
 
 // MBTI 스타일 사장님 유형 판정 및 리포트 렌더링
@@ -1013,7 +1056,6 @@ function renderMonthlyReport() {
   const s = state.stats;
   const days = Math.max(1, s.recordedDays);
 
-  // 만약 1일차 중간에 바로 조기 폐업해 마감 기록이 0일이면 현재 자원치를 기준으로 계산
   const avgCoffee = s.recordedDays > 0 ? Math.round(s.coffeeSum / days) : state.coffee;
   const avgTea = s.recordedDays > 0 ? Math.round(s.teaSum / days) : state.tea;
   const avgBook = s.recordedDays > 0 ? Math.round(s.bookSum / days) : state.book;
@@ -1021,7 +1063,6 @@ function renderMonthlyReport() {
 
   const totalGuests = s.coffee + s.tea + s.book + s.talk + s.pass;
 
-  // 성향 점수 계산 (아침 준비 + 손님 응대 + 평균 게이지 가중치)
   const scores = [
     {
       key: 'coffee',
@@ -1060,7 +1101,6 @@ function renderMonthlyReport() {
   scores.sort((a, b) => b.score - a.score);
   let winner = scores[0];
 
-  // 조용히 배웅하기 비중이 높거나 모든 점수가 비슷하면 균형형 부여
   if (s.pass >= 3 && s.pass >= s.coffee && s.pass >= s.tea && s.pass >= s.book && s.pass >= s.talk) {
     winner = {
       emoji: '🌿',
@@ -1070,7 +1110,6 @@ function renderMonthlyReport() {
     };
   }
 
-  // 헤더 및 유형 카드 채우기
   document.getElementById('report-main-title').textContent =
     `${state.ownerTitle}의 ${state.day}일간 북카페 결산`;
   document.getElementById('owner-type-emoji').textContent = winner.emoji;
@@ -1078,13 +1117,11 @@ function renderMonthlyReport() {
   document.getElementById('owner-type-name').textContent = winner.name;
   document.getElementById('owner-type-desc').textContent = winner.desc;
 
-  // 요약 4칸
   document.getElementById('rep-total-days').textContent = `${state.day}일`;
   document.getElementById('rep-total-guests').textContent = `${totalGuests}명`;
   document.getElementById('rep-best-count').textContent = `${s.bestCount}회`;
   document.getElementById('rep-note-count').textContent = `${state.notes.length}개`;
 
-  // 1) 손님 선택지 막대 그래프
   const choiceData = [
     { label: '☕ 커피 내어주기', count: s.coffee, cls: 'coffee' },
     { label: '🍵 차 우려주기', count: s.tea, cls: 'tea' },
@@ -1116,7 +1153,6 @@ function renderMonthlyReport() {
     `;
   });
 
-  // 2) 평균 자원 게이지 막대 그래프
   const resourceData = [
     { label: '☕ 원두 평균 보유량', val: avgCoffee, cls: 'coffee' },
     { label: '🍵 찻잎 평균 보유량', val: avgTea, cls: 'tea' },
@@ -1323,7 +1359,7 @@ if (savePageImgBtn) {
   });
 }
 
-// 모바일 노트 서랍 토글 및 카운트 동기화
+// 모바일 노트 서랍 토글
 const mobileNoteToggle = document.getElementById('mobile-note-toggle');
 const mobileNoteClose = document.getElementById('mobile-note-close');
 const rightPanelEl = document.getElementById('right-panel');
