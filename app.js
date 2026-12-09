@@ -448,28 +448,58 @@ function renderNotes() {
   });
 }
 
-// 중복 없는 랜덤 일상 로그 추출 ('peace' 제외 일반 일상 로그)
+// 중복 없는 랜덤 일상 로그 추출 (오늘 날씨에 맞는 전용 로그 + 공통 'all' 로그만 사용)
 function getUniqueDailyLogs(count) {
-  const pool = gameData.dailyLogs.filter(
-    d => cleanStr(d.mood_tag).toLowerCase() !== 'peace'
-  );
-  if (state.usedDailyIndices.size >= pool.length) {
-    state.usedDailyIndices.clear();
-  }
-  const picked = [];
-  let attempts = 0;
-  while (picked.length < count && attempts < 250) {
-    attempts++;
-    const idx = Math.floor(Math.random() * pool.length);
-    if (!state.usedDailyIndices.has(idx)) {
-      state.usedDailyIndices.add(idx);
-      const item = pool[idx];
-      picked.push({
-        text: formatText(item.log_text),
-        statEffect: item.stat_effect || 'none'
+  const currentWeather = cleanStr(state.weather && state.weather.label) || '맑음';
+
+  // 전체 풀(peace 제외)을 인덱스 유지한 채 필터링
+  const validEntries = [];
+  gameData.dailyLogs.forEach((d, originalIdx) => {
+    if (cleanStr(d.mood_tag).toLowerCase() === 'peace') return;
+    const logWeather = cleanStr(d.weather) || 'all';
+    if (logWeather === 'all' || logWeather === currentWeather) {
+      validEntries.push({
+        item: d,
+        idx: originalIdx,
+        isWeatherMatch: logWeather === currentWeather
       });
     }
+  });
+
+  if (validEntries.length === 0) return [];
+
+  // 아직 안 쓴 로그 목록 (모두 다 썼다면 초기화)
+  let unused = validEntries.filter(e => !state.usedDailyIndices.has(e.idx));
+  if (unused.length < count) {
+    state.usedDailyIndices.clear();
+    unused = [...validEntries];
   }
+
+  const picked = [];
+
+  // 1) 오늘 날씨 전용 로그가 남아 있다면 최소 1개 우선 선택
+  const weatherSpecificPool = unused.filter(e => e.isWeatherMatch);
+  if (weatherSpecificPool.length > 0 && count > 0) {
+    const first = randItem(weatherSpecificPool);
+    state.usedDailyIndices.add(first.idx);
+    picked.push({
+      text: formatText(first.item.log_text),
+      statEffect: first.item.stat_effect || 'none'
+    });
+  }
+
+  // 2) 나머지 개수는 오늘 날씨 전용 + 'all' 로그 중에서 중복 없이 랜덤 선택
+  while (picked.length < count) {
+    const remaining = validEntries.filter(e => !state.usedDailyIndices.has(e.idx));
+    if (remaining.length === 0) break;
+    const chosen = randItem(remaining);
+    state.usedDailyIndices.add(chosen.idx);
+    picked.push({
+      text: formatText(chosen.item.log_text),
+      statEffect: chosen.item.stat_effect || 'none'
+    });
+  }
+
   return picked;
 }
 
